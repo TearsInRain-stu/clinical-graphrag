@@ -1,3 +1,4 @@
 streamlit>=1.30
 pandas>=2.0
+neo4j>=5.14
 # pyvis>=0.3.2   # 拓扑图可选，未安装时用纯 SVG 降级

@@ -22,6 +22,9 @@ import streamlit.components.v1 as components
 from data_layer import DATA_DIR, Graph
 from reasoning import Finding  # 导入即给 Graph 挂上 review()
 
+import answer as qa
+import llm_client
+
 try:  # 拓扑图可选依赖
     from pyvis.network import Network
 except Exception:  # pragma: no cover - 未安装时走纯 SVG
@@ -699,6 +702,83 @@ def _warn_drug_ids(g: Graph, absolute: list[Finding]) -> set[str]:
 # ----------------------------------------------------------------------
 # 页面
 # ----------------------------------------------------------------------
+def _render_qa(g: Graph, patient: dict[str, Any]) -> None:
+    """GraphRAG 问答视图：自然语言 → 意图路由 → 图谱检索 → 生成 → 引用校验。
+
+    与左侧勾选式审查的区别：
+      勾选式走 reasoning.review()，穷举已知边，结果可复现；
+      问答走 answer.ask()，先判断「该查什么」，再由模型组织语言。
+    """
+    if llm_client.enabled():
+        st.success("AI 已启用 · 回答附 [E*]/[P*] 引用，可回查原文页码")
+    else:
+        st.warning(
+            "AI 未启用（未检测到 LLM_API_KEY）。当前展示的是图谱检索结果，**非模型生成**。\n\n"
+            "在项目根目录创建 .env 并填入 LLM_API_KEY 后即可启用生成。"
+        )
+
+    def _fill(text: str) -> None:
+        st.session_state["qa_input"] = text
+
+    st.text_input(
+        "提问",
+        key="qa_input",
+        placeholder="例如：氨茶碱和克拉霉素能一起用吗？",
+        label_visibility="collapsed",
+    )
+
+    ex1, ex2, ex3 = st.columns(3)
+    with ex1:
+        st.button(
+            "G 类 · 西柚汁几类几种",
+            use_container_width=True,
+            on_click=_fill,
+            args=("这份指南中，与西柚汁有相互作用的药物共有几类几种？",),
+        )
+    with ex2:
+        st.button(
+            "M 类 · 两药能否联用",
+            use_container_width=True,
+            on_click=_fill,
+            args=("氨茶碱和克拉霉素能一起用吗？",),
+        )
+    with ex3:
+        st.button(
+            "U 类 · 库外药物",
+            use_container_width=True,
+            on_click=_fill,
+            args=("替尔泊肽的起始剂量是多少？",),
+        )
+
+    if st.button("提问", type="primary", use_container_width=True):
+        question = (st.session_state.get("qa_input") or "").strip()
+        if not question:
+            st.info("请先输入问题。")
+        else:
+            with st.spinner("检索图谱并生成回答…"):
+                st.session_state["qa_result"] = qa.ask(g, question, patient)
+
+    result = st.session_state.get("qa_result")
+    if not result:
+        st.caption(
+            "四类问题分别考察：L 单点事实 ｜ M 多跳联用 ｜ G 全局统计 ｜ U 库外拒答。"
+        )
+        return
+
+    st.markdown(result["text"])
+
+    tags = [f"路由 {result['route']}"]
+    if result.get("degraded"):
+        tags.append("规则降级")
+    if result.get("refused"):
+        tags.append("已拒答")
+    if result.get("refs"):
+        tags.append(
+            f"引用 {result['refs']} 处 · 有效 {result['citation_precision'] * 100:.0f}%"
+        )
+    st.caption(" · ".join(tags))
+
+
 def main() -> None:
     st.set_page_config(layout="wide", page_title="老年多重用药安全审查")
     st.header("老年多重用药安全审查")
@@ -872,7 +952,7 @@ def main() -> None:
     with view_col:
         view = st.radio(
             "视图",
-            options=["冲突拓扑", "审查报告"],
+            options=["冲突拓扑", "审查报告", "智能问答"],
             horizontal=True,
             key="view",
             label_visibility="collapsed",
@@ -895,7 +975,7 @@ def main() -> None:
             )
             if not edges:
                 st.caption("当前未发现可绘制的冲突边。")
-    else:
+    elif view == "审查报告":
         if _ss_get("show_report", False):
             report = _report_md(g, result, patient, st.session_state.case_id)
             st.markdown(report)
@@ -910,6 +990,8 @@ def main() -> None:
                 st.code(report, language="markdown")
         else:
             st.info("点击上方「⚠️ 生成全维用药安全评估」生成报告。")
+    else:
+        _render_qa(g, patient)
 
 
 if __name__ == "__main__":

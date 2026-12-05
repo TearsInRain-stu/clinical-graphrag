@@ -210,9 +210,15 @@ A("")
 
 # ---------- CONTRAINDICATED_IN / WORSENS ----------
 dd = read("drug_disease.csv")
-A(f"// ---------- Drug -> Disease/Condition（{len(dd)} 条） ----------")
+A(f"// ---------- Drug -> Disease/Condition/ADR（{len(dd)} 条） ----------")
 for r in dd:
-    target = "Disease" if r["target_label"] == "Disease" else "Condition"
+    target = {
+        "Disease": "Disease",
+        "Condition": "Condition",
+        "ADR": "ADR",
+    }.get(r["target_label"])
+    if target is None:
+        raise ValueError(f"未知 target_label: {r['target_label']}（{r}")
     rel = r["relation"]
     if rel == "CONTRAINDICATED_IN":
         eprops = (

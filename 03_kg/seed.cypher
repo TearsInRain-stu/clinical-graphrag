@@ -133,7 +133,7 @@ MATCH (d:Drug {id: 'M27'}), (s:Disease {id: 'D10'}) MERGE (d)-[e:TREATS]->(s) SE
 MATCH (d:Drug {id: 'M29'}), (s:Disease {id: 'D11'}) MERGE (d)-[e:TREATS]->(s) SET e.line = '一线', e.page = 8;
 MATCH (d:Drug {id: 'M21'}), (s:Disease {id: 'D12'}) MERGE (d)-[e:TREATS]->(s) SET e.line = '一线', e.page = 8;
 
-// ---------- Drug -> Disease/Condition（39 条） ----------
+// ---------- Drug -> Disease/Condition/ADR（39 条） ----------
 MATCH (d:Drug {id: 'M16'}), (t:Disease {id: 'D4'}) MERGE (d)-[e:CONTRAINDICATED_IN]->(t) SET e += {t_id: 'T1', level: 'absolute', threshold: 'eGFR<30', mechanism: '收缩入球小动脉致肾血流下降诱发急性肾损伤', evidence: 'A', page: 26};
 MATCH (d:Drug {id: 'M17'}), (t:Disease {id: 'D4'}) MERGE (d)-[e:CONTRAINDICATED_IN]->(t) SET e += {t_id: 'T2', level: 'absolute', threshold: 'eGFR<30', mechanism: '同T1且消化道出血风险更高', evidence: 'A', page: 26};
 MATCH (d:Drug {id: 'M13'}), (t:Disease {id: 'D4'}) MERGE (d)-[e:CONTRAINDICATED_IN]->(t) SET e += {t_id: 'T3', level: 'absolute', threshold: 'eGFR<30', mechanism: '药物蓄积致乳酸酸中毒', evidence: 'A', page: 26};
@@ -153,26 +153,26 @@ MATCH (d:Drug {id: 'M29'}), (t:Disease {id: 'D12'}) MERGE (d)-[e:CAUTION_IN]->(t
 MATCH (d:Drug {id: 'M30'}), (t:Disease {id: 'D7'}) MERGE (d)-[e:CAUTION_IN]->(t) SET e += {mechanism: '呼吸抑制', page: 27};
 MATCH (d:Drug {id: 'M24'}), (t:Disease {id: 'D2'}) MERGE (d)-[e:CAUTION_IN]->(t) SET e += {mechanism: '激素升高血糖', page: 27};
 MATCH (d:Drug {id: 'M23'}), (t:Disease {id: 'D3'}) MERGE (d)-[e:WORSENS]->(t) SET e += {mechanism: '加快心率增加心肌耗氧', page: 20};
-MATCH (d:Drug {id: 'M23'}), (t:Condition {id: 'A1'}) MERGE (d)-[e:WORSENS]->(t) SET e += {mechanism: '茶碱中毒致室性早搏与室速', page: 20};
-MATCH (d:Drug {id: 'M22'}), (t:Condition {id: 'A1'}) MERGE (d)-[e:WORSENS]->(t) SET e += {mechanism: 'β2激动致心动过速与低钾', page: 19};
-MATCH (d:Drug {id: 'M12'}), (t:Condition {id: 'A10'}) MERGE (d)-[e:WORSENS]->(t) SET e += {mechanism: '复极延长', page: 14};
-MATCH (d:Drug {id: 'M25'}), (t:Condition {id: 'A10'}) MERGE (d)-[e:WORSENS]->(t) SET e += {mechanism: '复极延长', page: 21};
-MATCH (d:Drug {id: 'M26'}), (t:Condition {id: 'A10'}) MERGE (d)-[e:WORSENS]->(t) SET e += {mechanism: '复极延长', page: 22};
-MATCH (d:Drug {id: 'M29'}), (t:Condition {id: 'A10'}) MERGE (d)-[e:WORSENS]->(t) SET e += {mechanism: '复极延长', page: 24};
-MATCH (d:Drug {id: 'M29'}), (t:Condition {id: 'A7'}) MERGE (d)-[e:WORSENS]->(t) SET e += {mechanism: '增强迷走张力', page: 24};
-MATCH (d:Drug {id: 'M5'}), (t:Condition {id: 'A7'}) MERGE (d)-[e:WORSENS]->(t) SET e += {mechanism: 'β1阻断减慢心率', page: 11};
-MATCH (d:Drug {id: 'M9'}), (t:Condition {id: 'A4'}) MERGE (d)-[e:WORSENS]->(t) SET e += {mechanism: '袢利尿排钾', page: 13};
-MATCH (d:Drug {id: 'M10'}), (t:Condition {id: 'A3'}) MERGE (d)-[e:WORSENS]->(t) SET e += {mechanism: '保钾排钠', page: 13};
-MATCH (d:Drug {id: 'M8'}), (t:Condition {id: 'A3'}) MERGE (d)-[e:WORSENS]->(t) SET e += {mechanism: '醛固酮减少', page: 12};
-MATCH (d:Drug {id: 'M7'}), (t:Condition {id: 'A3'}) MERGE (d)-[e:WORSENS]->(t) SET e += {mechanism: '醛固酮减少', page: 12};
-MATCH (d:Drug {id: 'M16'}), (t:Condition {id: 'A3'}) MERGE (d)-[e:WORSENS]->(t) SET e += {mechanism: '前列腺素抑制致钾排泄减少', page: 16};
-MATCH (d:Drug {id: 'M16'}), (t:Condition {id: 'A5'}) MERGE (d)-[e:CAUSES]->(t) SET e += {mechanism: '入球小动脉收缩', page: 16};
-MATCH (d:Drug {id: 'M17'}), (t:Condition {id: 'A5'}) MERGE (d)-[e:CAUSES]->(t) SET e += {mechanism: '入球小动脉收缩', page: 17};
-MATCH (d:Drug {id: 'M16'}), (t:Condition {id: 'A2'}) MERGE (d)-[e:CAUSES]->(t) SET e += {mechanism: '胃黏膜前列腺素抑制', page: 16};
-MATCH (d:Drug {id: 'M17'}), (t:Condition {id: 'A2'}) MERGE (d)-[e:CAUSES]->(t) SET e += {mechanism: '胃黏膜前列腺素抑制', page: 17};
-MATCH (d:Drug {id: 'M1'}), (t:Condition {id: 'A2'}) MERGE (d)-[e:CAUSES]->(t) SET e += {mechanism: 'COX-1抑制', page: 9};
-MATCH (d:Drug {id: 'M14'}), (t:Condition {id: 'A11'}) MERGE (d)-[e:CAUSES]->(t) SET e += {mechanism: '长效磺脲类', page: 15};
-MATCH (d:Drug {id: 'M25'}), (t:Condition {id: 'A15'}) MERGE (d)-[e:CAUSES]->(t) SET e += {mechanism: '与钙剂螯合致吸收下降', page: 21};
+MATCH (d:Drug {id: 'M23'}), (t:ADR {id: 'A1'}) MERGE (d)-[e:WORSENS]->(t) SET e += {mechanism: '茶碱中毒致室性早搏与室速', page: 20};
+MATCH (d:Drug {id: 'M22'}), (t:ADR {id: 'A1'}) MERGE (d)-[e:WORSENS]->(t) SET e += {mechanism: 'β2激动致心动过速与低钾', page: 19};
+MATCH (d:Drug {id: 'M12'}), (t:ADR {id: 'A10'}) MERGE (d)-[e:WORSENS]->(t) SET e += {mechanism: '复极延长', page: 14};
+MATCH (d:Drug {id: 'M25'}), (t:ADR {id: 'A10'}) MERGE (d)-[e:WORSENS]->(t) SET e += {mechanism: '复极延长', page: 21};
+MATCH (d:Drug {id: 'M26'}), (t:ADR {id: 'A10'}) MERGE (d)-[e:WORSENS]->(t) SET e += {mechanism: '复极延长', page: 22};
+MATCH (d:Drug {id: 'M29'}), (t:ADR {id: 'A10'}) MERGE (d)-[e:WORSENS]->(t) SET e += {mechanism: '复极延长', page: 24};
+MATCH (d:Drug {id: 'M29'}), (t:ADR {id: 'A7'}) MERGE (d)-[e:WORSENS]->(t) SET e += {mechanism: '增强迷走张力', page: 24};
+MATCH (d:Drug {id: 'M5'}), (t:ADR {id: 'A7'}) MERGE (d)-[e:WORSENS]->(t) SET e += {mechanism: 'β1阻断减慢心率', page: 11};
+MATCH (d:Drug {id: 'M9'}), (t:ADR {id: 'A4'}) MERGE (d)-[e:WORSENS]->(t) SET e += {mechanism: '袢利尿排钾', page: 13};
+MATCH (d:Drug {id: 'M10'}), (t:ADR {id: 'A3'}) MERGE (d)-[e:WORSENS]->(t) SET e += {mechanism: '保钾排钠', page: 13};
+MATCH (d:Drug {id: 'M8'}), (t:ADR {id: 'A3'}) MERGE (d)-[e:WORSENS]->(t) SET e += {mechanism: '醛固酮减少', page: 12};
+MATCH (d:Drug {id: 'M7'}), (t:ADR {id: 'A3'}) MERGE (d)-[e:WORSENS]->(t) SET e += {mechanism: '醛固酮减少', page: 12};
+MATCH (d:Drug {id: 'M16'}), (t:ADR {id: 'A3'}) MERGE (d)-[e:WORSENS]->(t) SET e += {mechanism: '前列腺素抑制致钾排泄减少', page: 16};
+MATCH (d:Drug {id: 'M16'}), (t:ADR {id: 'A5'}) MERGE (d)-[e:CAUSES]->(t) SET e += {mechanism: '入球小动脉收缩', page: 16};
+MATCH (d:Drug {id: 'M17'}), (t:ADR {id: 'A5'}) MERGE (d)-[e:CAUSES]->(t) SET e += {mechanism: '入球小动脉收缩', page: 17};
+MATCH (d:Drug {id: 'M16'}), (t:ADR {id: 'A2'}) MERGE (d)-[e:CAUSES]->(t) SET e += {mechanism: '胃黏膜前列腺素抑制', page: 16};
+MATCH (d:Drug {id: 'M17'}), (t:ADR {id: 'A2'}) MERGE (d)-[e:CAUSES]->(t) SET e += {mechanism: '胃黏膜前列腺素抑制', page: 17};
+MATCH (d:Drug {id: 'M1'}), (t:ADR {id: 'A2'}) MERGE (d)-[e:CAUSES]->(t) SET e += {mechanism: 'COX-1抑制', page: 9};
+MATCH (d:Drug {id: 'M14'}), (t:ADR {id: 'A11'}) MERGE (d)-[e:CAUSES]->(t) SET e += {mechanism: '长效磺脲类', page: 15};
+MATCH (d:Drug {id: 'M25'}), (t:ADR {id: 'A15'}) MERGE (d)-[e:CAUSES]->(t) SET e += {mechanism: '与钙剂螯合致吸收下降', page: 21};
 
 // ---------- INTERACTS_WITH（27 对 × 2 方向） ----------
 MATCH (a:Drug {id: 'M20'}), (b:Drug {id: 'M26'}) MERGE (a)-[e:INTERACTS_WITH]->(b) SET e += {id: 'X1', level: 'absolute', mechanism: '克拉霉素强抑制CYP3A4使辛伐他汀浓度升高10倍以上', consequence: '横纹肌溶解、急性肾衰竭', evidence: 'A', page: 28, mechanism_class: 'PK-CYP3A4'};

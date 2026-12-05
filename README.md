@@ -1,7 +1,57 @@
-# GraphRAG 临床决策支持工作台 · 落地资料包
+# GraphRAG 临床决策支持工作台
 
-一套可直接跑起来的资料：虚构临床指南 + 知识图谱模型 + 四组提示词 + 41 道评测题。
-目标不是"做一个医疗问答机器人"，而是**证明多跳推理在跨科室用药冲突上确实比向量检索强**。
+> 虚构临床语料 + 知识图谱 + **检索生成闭环** + 41 题评测集。
+> 不填 API key 时以「规则引擎 + 图谱检索」运行；填入后走完整的
+> `问题 → 意图路由 → 子图检索 → 上下文组装 → 生成 → 引用校验`。
+
+---
+
+## 当前状态（务必先读）
+
+| 层 | 状态 | 说明 |
+|---|---|---|
+| 语料 | 已交付 | 49 页指南 + 13 张 CSV，`validate.py` 56 项校验全过 |
+| 图谱模型 | 已交付 | `schema.cypher` + `seed.cypher`（318 条语句），可直接导入 Neo4j |
+| 评测集 | 已交付 | 41 题，G 类占 36.6% |
+| 提示词 | 已交付 | P1–P6，含检索生成闭环 |
+| 运行时 | 已交付 | `data_layer` / `reasoning` / `retriever` / `answer` / `app` |
+| **LLM 接入** | **已交付，需填 key** | `llm_client.py` 走 OpenAI 兼容接口；无 key 自动降级 |
+| **Neo4j 查询层** | **P7.1 已实现** | `kg_client.py`：节点/边对账 + 六类 Cypher 查询；P7.2–P7.4 未实现 |
+
+**默认状态：不填 key 也能跑，但那时是「规则引擎 + 图谱检索」，不是模型生成。**
+
+填入 `LLM_API_KEY` 后，右栏「智能问答」才会真正调用模型：
+`问题 → 意图路由 → 图谱检索 → 上下文组装 → 生成 → 引用校验`。
+
+> **怎么确认 AI 真的接进去了**（三步，缺一不可）：
+>
+> ```bash
+> grep -n "chat/completions" llm_client.py   # 1. 代码层存在调用点
+> python llm_client.py                        # 2. enabled: True
+> python answer.py                            # 3. usage 里 calls > 0
+> ```
+>
+> 反向验证：清空 `LLM_API_KEY` 再跑 `python answer.py`，
+> 返回的 `degraded` 应变成 `True`，`calls` 保持 0。
+> 如果清空前后输出**毫无差异**，说明模型根本没被调用。
+
+---
+
+## 代码清单
+
+| 文件 | 职责 | 是否调用模型 |
+|---|---|---|
+| `data_layer.py` | CSV → 图谱与索引 | 否 |
+| `reasoning.py` | 规则引擎，给出 Finding 列表 | 否 |
+| `retriever.py` | 意图路由 + 实体链接 + 四类检索 | 否 |
+| `kg_client.py` | Neo4j 查询层（P7.1） | 否 |
+| `answer.py` | 生成 + 引用校验 + 拒答门 | **是** |
+| `llm_client.py` | OpenAI 兼容客户端（仅标准库） | **是** |
+| `app.py` | 三栏工作台（含「智能问答」视图） | 间接 |
+| `verify.py` | 36 项验收断言 | 否 |
+
+设计上刻意让**只有两个文件**碰网络。这样「有没有接 AI」是一个可以 grep 出来的事实，
+而不是一句声明。
 
 ---
 
@@ -36,16 +86,23 @@
 ```
 clinical-graphrag/
 ├── README.md                          本文件
+├── .env.example                       LLM 接入配置模板（复制为 .env）
 ├── 01_prompts/
 │   ├── P1_数据生成提示词.md            带锁定骨架的生成提示词（可直接喂 DeepSeek）
 │   ├── P2_图谱抽取提示词.md            文档 → 三元组，含别名归一化表
 │   ├── P3_GraphRAG回答提示词.md        结构化报告生成契约
 │   ├── P4_评测裁判提示词.md            LLM-as-Judge，按要点拆解打分
-│   ├── P5_程序生成提示词.md            总索引：全局上下文、层间契约、四个关口
+│   ├── P5_程序生成提示词.md            总索引：全局上下文、层间契约、五个关口
 │   ├── P5.1_数据层.md                  第 1 步：data_layer.py
 │   ├── P5.2_推理层.md                  第 2 步：reasoning.py（10 条判定规则）
-│   ├── P5.3_呈现层.md                  第 3 步：三栏 app.py
-│   └── P5.4_验收.md                    第 4 步：verify.py（36 项断言）
+│   ├── P6_检索生成闭环.md              第 3 步：llm_client / retriever / answer（GraphRAG 内核）
+│   ├── P5.3_呈现层.md                  第 4 步：三栏 app.py（含 AI 问答页）
+│   ├── P5.4_验收.md                    第 5 步：verify.py（36 项断言）
+│   ├── P7_查询层总索引.md              另一条线：Neo4j + 向量 + 41 题跑批
+│   ├── P7.1_Neo4j查询层.md             kg_client.py（8 类 Cypher 查询）
+│   ├── P7.2_向量与混合检索.md          embed_index.py（切块/嵌入/召回）
+│   ├── P7.3_模型双后端.md              providers.py（API / Ollama）
+│   └── P7.4_评测跑批.md                run_eval.py + report.md
 ├── 02_data/
 │   ├── 老年多重用药安全审查指南_v1.md   49 页虚构指南（2.8 万字，含页码锚点）
 │   ├── drugs.csv                       31 种药物
@@ -72,7 +129,9 @@ clinical-graphrag/
 
 ---
 
-## 五步跑通
+## 五步流程
+
+前四步是**准备数据与图谱**，不产生任何可运行的程序；第五步才开始写代码。
 
 ```bash
 # 第 1 步：校验资料自洽（不通过就不要往下走）
@@ -95,11 +154,22 @@ neo4j-client -f 03_kg/seed.cypher
 python 04_eval/build_eval.py
 python 05_qa/validate.py     # 再跑一次，确认生成的题没写坏
 
-# 第 5 步：生成前端三栏工作台
-#   按 01_prompts/P5 分四层生成（数据层 → 推理层 → UI → 验收），
-#   每层跑通再进下一层。一次生成全部必然出字段错位。
-#   左：患者数字孪生  中：冲突拓扑  右：结构化审查报告
+# 第 5 步：程序（已生成，无需重跑；如需重建按此顺序）
+#   1) P5.1 数据层     → data_layer.py
+#   2) P5.2 推理层     → reasoning.py（规则引擎）
+#   3) P6   检索生成   → llm_client / retriever / answer（GraphRAG 内核）
+#   4) P5.3 呈现层     → 三栏 app.py（含 AI 问答页）
+#   5) P5.4 验收       → verify.py
+
+# 第 6 步：启用 AI
+cp .env.example .env          # 填入 LLM_API_KEY / LLM_MODEL
+python llm_client.py          # 应输出 enabled: True
+python answer.py              # usage 里 calls 应 > 0
+streamlit run app.py          # 右栏「智能问答」提问
 ```
+
+> 做完第 6 步，系统才第一次真的调用模型。
+> 在此之前它只是「知识图谱 + 规则判定」，不能称为 GraphRAG。
 
 ---
 
@@ -174,6 +244,23 @@ C7 自购感冒药 → 血压 195/110｜C8 骨科钙片 → 抗生素失效。
 "肾功能差就减量"是错的直觉。呋塞米在肾功能下降时利尿效果减弱，**需要加量**。
 
 G08 和 G11 就是冲着这个直觉陷阱出的。答错的人通常不是不知道，是没看图。
+
+---
+
+## 真实查询层（P7.1，可选）
+
+P5/P6 仍走 CSV；P7.1 提供同一套数据的 Neo4j Cypher 查询层。
+
+```bash
+# 前置：Neo4j 5.11+，已导入 03_kg/schema.cypher 与 03_kg/seed.cypher
+# 复制 .env.example 为 .env，填 NEO4J_URI / NEO4J_USER / NEO4J_PASSWORD
+python kg_client.py
+```
+
+预期：节点/边计数与 `02_data` 一致；`drug_pair(M23,M26)=X3`；
+`convergence(M23,M22)=心律失常`；西柚汁 7 种 6 类。
+
+> `03_kg/build_seed.py` 已修正 ADR 目标标签，`WORSENS/CAUSES` 边现为 14/7。
 
 ---
 
