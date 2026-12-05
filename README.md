@@ -16,7 +16,7 @@
 | 提示词 | 已交付 | P1–P6，含检索生成闭环 |
 | 运行时 | 已交付 | `data_layer` / `reasoning` / `retriever` / `answer` / `app` |
 | **LLM 接入** | **已交付，需填 key** | `llm_client.py` 走 OpenAI 兼容接口；无 key 自动降级 |
-| **Neo4j 查询层** | **P7.1–P7.2 已实现** | `kg_client.py` + `embed_index.py`；P7.3–P7.4 未实现 |
+| **Neo4j 查询层** | **P7.1–P7.3 已实现** | `kg_client.py` + `embed_index.py` + `providers.py`；P7.4 未实现 |
 
 **默认状态：不填 key 也能跑，但那时是「规则引擎 + 图谱检索」，不是模型生成。**
 
@@ -46,6 +46,7 @@
 | `retriever.py` | 意图路由 + 实体链接 + 四类检索 | 否 |
 | `kg_client.py` | Neo4j 查询层（P7.1） | 否 |
 | `embed_index.py` | 切块 + 嵌入 + 向量/混合检索（P7.2） | 否 |
+| `providers.py` | OpenAI 兼容 / Ollama 双后端（P7.3） | **是** |
 | `answer.py` | 生成 + 引用校验 + 拒答门 | **是** |
 | `llm_client.py` | OpenAI 兼容客户端（仅标准库） | **是** |
 | `app.py` | 三栏工作台（含「智能问答」视图） | 间接 |
@@ -248,7 +249,7 @@ G08 和 G11 就是冲着这个直觉陷阱出的。答错的人通常不是不�
 
 ---
 
-## 真实查询层（P7.1–P7.2，可选）
+## 真实查询层（P7.1–P7.3，可选）
 
 P5/P6 仍走 CSV；P7.1 提供同一套数据的 Neo4j Cypher 查询层。
 
@@ -275,6 +276,17 @@ python embed_index.py
 重复 build 数量不变。Neo4j 不可用时降级 `chunks.npz`。
 
 `hybrid(question, kg, idx)` 图优先、向量补充；实体命中段落 `score += 0.05`。
+
+### P7.3 模型双后端
+
+```bash
+# .env: LLM_PROVIDER=openai|ollama，LLM_BASE_URL / LLM_MODEL / LLM_API_KEY
+python providers.py
+```
+
+同一道题切换后端只改 `.env`；`cross_check()` 检查两个后端的纯文本、围栏剥离
+与 json_mode 解析结构。当前本机未填 key、未启动 Ollama，`providers.py` 会
+明确提示后端不可用；OpenAI/Ollama 的结构一致性已用本地 mock 服务验证。
 
 ---
 
