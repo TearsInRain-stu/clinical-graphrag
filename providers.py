@@ -495,10 +495,14 @@ def _main() -> int:
     )
     print("CHAT", repr(in_text), "USAGE", provider.usage)
 
-    vectors = provider.embed(["测试文本"])
-    print("EMBED", len(vectors[0]), "DIM_OK", len(vectors[0]) == EMBED_DIM)
-    if len(vectors[0]) != EMBED_DIM:
-        return 1
+    try:
+        vectors = provider.embed(["测试文本"])
+    except Exception as exc:  # noqa: BLE001
+        print("[WARN] 当前后端未提供 /embeddings，嵌入仍走 P7.2 本地模型：", exc)
+    else:
+        print("EMBED", len(vectors[0]), "DIM_OK", len(vectors[0]) == EMBED_DIM)
+        if len(vectors[0]) != EMBED_DIM:
+            return 1
 
     # 两个后端都健康时才做结构对照
     openai_health = OpenAIProvider().health()
