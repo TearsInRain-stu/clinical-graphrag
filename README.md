@@ -16,7 +16,7 @@
 | 提示词 | 已交付 | P1–P6，含检索生成闭环 |
 | 运行时 | 已交付 | `data_layer` / `reasoning` / `retriever` / `answer` / `app` |
 | **LLM 接入** | **已交付，需填 key** | `llm_client.py` 走 OpenAI 兼容接口；无 key 自动降级 |
-| **Neo4j 查询层** | **P7.1 已实现** | `kg_client.py`：节点/边对账 + 六类 Cypher 查询；P7.2–P7.4 未实现 |
+| **Neo4j 查询层** | **P7.1–P7.2 已实现** | `kg_client.py` + `embed_index.py`；P7.3–P7.4 未实现 |
 
 **默认状态：不填 key 也能跑，但那时是「规则引擎 + 图谱检索」，不是模型生成。**
 
@@ -45,6 +45,7 @@
 | `reasoning.py` | 规则引擎，给出 Finding 列表 | 否 |
 | `retriever.py` | 意图路由 + 实体链接 + 四类检索 | 否 |
 | `kg_client.py` | Neo4j 查询层（P7.1） | 否 |
+| `embed_index.py` | 切块 + 嵌入 + 向量/混合检索（P7.2） | 否 |
 | `answer.py` | 生成 + 引用校验 + 拒答门 | **是** |
 | `llm_client.py` | OpenAI 兼容客户端（仅标准库） | **是** |
 | `app.py` | 三栏工作台（含「智能问答」视图） | 间接 |
@@ -247,7 +248,7 @@ G08 和 G11 就是冲着这个直觉陷阱出的。答错的人通常不是不�
 
 ---
 
-## 真实查询层（P7.1，可选）
+## 真实查询层（P7.1–P7.2，可选）
 
 P5/P6 仍走 CSV；P7.1 提供同一套数据的 Neo4j Cypher 查询层。
 
@@ -261,6 +262,19 @@ python kg_client.py
 `convergence(M23,M22)=心律失常`；西柚汁 7 种 6 类。
 
 > `03_kg/build_seed.py` 已修正 ADR 目标标签，`WORSENS/CAUSES` 边现为 14/7。
+
+### P7.2 向量与混合检索
+
+```bash
+# 前置：P7.1 通过；配置 EMBED_PROVIDER / EMBED_MODEL / EMBED_DIM
+python embed_index.py
+```
+
+预期：49 页 → 130 块（300/60；450/80 在 2.8 万字语料上只有 98 块），
+维度 512，Neo4j 向量索引 `chunk_emb` 写入 130 条，recall@8 = 1.00；
+重复 build 数量不变。Neo4j 不可用时降级 `chunks.npz`。
+
+`hybrid(question, kg, idx)` 图优先、向量补充；实体命中段落 `score += 0.05`。
 
 ---
 
