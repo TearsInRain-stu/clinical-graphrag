@@ -1,0 +1,4 @@
+﻿id,name,criterion,page
+C1,高龄,年龄≥75岁,1
+C2,严重肾功能不全,CrCl<15mL/min,26
+C3,高钾血症,血钾>5.0mmol/L,26
