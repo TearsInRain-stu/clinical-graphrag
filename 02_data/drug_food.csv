@@ -1,0 +1,16 @@
+﻿drug_id,food_id,grapefruit_group,level,mechanism,consequence,page
+M20,F1,他汀类,high,肠道CYP3A4抑制,肌病、横纹肌溶解,33
+M19,F1,他汀类,high,肠道CYP3A4抑制,肌病,33
+M6,F1,二氢吡啶类钙拮抗剂,high,肠道CYP3A4抑制,血压过低、反射性心动过速,33
+M4,F1,抗凝药,high,CYP3A4与P-gp抑制,出血,33
+M12,F1,抗心律失常药,high,CYP3A4抑制,QT延长加重,33
+M30,F1,镇静催眠药,high,CYP3A4抑制,过度镇静、跌倒,33
+M11,F1,P-糖蛋白底物,high,P-gp抑制,地高辛中毒,33
+M3,F2,,high,维生素K拮抗被外源维生素K抵消,INR下降、抗凝失效,33
+M8,F3,,high,保钾叠加膳食钾负荷,高钾血症,33
+M7,F3,,high,保钾叠加膳食钾负荷,高钾血症,33
+M10,F3,,high,保钾叠加膳食钾负荷,高钾血症,33
+M18,F4,,high,酒精诱导肝毒性,肝损伤,33
+M30,F4,,high,中枢抑制叠加,呼吸抑制,33
+M23,F5,,medium,甲基黄嘌呤叠加,中枢兴奋、心律失常,33
+M25,F6,,high,钙离子螯合,吸收下降,33

@@ -1,0 +1,17 @@
+﻿id,name,category,severity
+A1,心律失常,心血管,critical
+A2,消化道出血,消化,critical
+A3,高钾血症,电解质,critical
+A4,低钾血症,电解质,high
+A5,急性肾损伤,肾脏,critical
+A6,横纹肌溶解,肌肉,critical
+A7,心动过缓,心血管,high
+A8,跌倒/骨折,老年综合征,high
+A9,血压升高,心血管,high
+A10,QT间期延长,心血管,high
+A11,低血糖,内分泌,critical
+A12,支架内血栓,心血管,critical
+A13,乳酸酸中毒,代谢,critical
+A14,支气管痉挛,呼吸,critical
+A15,抗感染治疗失败,治疗结局,medium
+A16,出血,血液,critical
