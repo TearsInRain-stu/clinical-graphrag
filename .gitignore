@@ -12,3 +12,4 @@ env/
 Thumbs.db
 *.log
 chunks.npz
+04_eval/cache/

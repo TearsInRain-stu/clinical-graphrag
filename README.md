@@ -16,7 +16,7 @@
 | 提示词 | 已交付 | P1–P6，含检索生成闭环 |
 | 运行时 | 已交付 | `data_layer` / `reasoning` / `retriever` / `answer` / `app` |
 | **LLM 接入** | **已交付，需填 key** | `llm_client.py` 走 OpenAI 兼容接口；无 key 自动降级 |
-| **Neo4j 查询层** | **P7.1–P7.3 已实现** | `kg_client.py` + `embed_index.py` + `providers.py`；P7.4 未实现 |
+| **Neo4j 查询层** | **P7.1–P7.4 已实现** | `kg_client.py` + `embed_index.py` + `providers.py` + `pipeline.py` / `run_eval.py` |
 
 **默认状态：不填 key 也能跑，但那时是「规则引擎 + 图谱检索」，不是模型生成。**
 
@@ -47,6 +47,8 @@
 | `kg_client.py` | Neo4j 查询层（P7.1） | 否 |
 | `embed_index.py` | 切块 + 嵌入 + 向量/混合检索（P7.2） | 否 |
 | `providers.py` | OpenAI 兼容 / Ollama 双后端（P7.3） | **是** |
+| `pipeline.py` | 真实 GraphRAG 问答链路（P7.4） | **是** |
+| `run_eval.py` | 41 题跑批 / 裁判 / 报告（P7.4） | **是** |
 | `answer.py` | 生成 + 引用校验 + 拒答门 | **是** |
 | `llm_client.py` | OpenAI 兼容客户端（仅标准库） | **是** |
 | `app.py` | 三栏工作台（含「智能问答」视图） | 间接 |
@@ -249,7 +251,7 @@ G08 和 G11 就是冲着这个直觉陷阱出的。答错的人通常不是不�
 
 ---
 
-## 真实查询层（P7.1–P7.3，可选）
+## 真实查询层（P7.1–P7.4，可选）
 
 P5/P6 仍走 CSV；P7.1 提供同一套数据的 Neo4j Cypher 查询层。
 
@@ -285,8 +287,34 @@ python providers.py
 ```
 
 同一道题切换后端只改 `.env`；`cross_check()` 检查两个后端的纯文本、围栏剥离
-与 json_mode 解析结构。当前本机未填 key、未启动 Ollama，`providers.py` 会
-明确提示后端不可用；OpenAI/Ollama 的结构一致性已用本地 mock 服务验证。
+与 json_mode 解析结构。本机已配置 DeepSeek key，真实 `openai:deepseek-chat`
+已跑通 chat / json_mode / `answer.py`；Ollama 未安装，双后端结构一致性用本地
+mock 服务验证。
+
+### P7.4 41 题跑批
+
+```bash
+python run_eval.py --system graph_only --limit 5   # 不花模型钱
+python run_eval.py --system graphrag
+python run_eval.py --system vector_only
+# 结果：04_eval/results_{system}.jsonl、results.jsonl
+# 报告：04_eval/report.md
+```
+
+本轮真实跑批（DeepSeek chat 答题 + DeepSeek chat 裁判）：
+
+| 指标 | 结果 |
+|---|---|
+| 完成度 | 41/41 + 41/41 |
+| graphrag 总分 | **91.5%** |
+| vector_only 总分 | **81.7%** |
+| G 类差距 | **+26.7pp**（93.3% vs 66.7%） |
+| M 方向错误 | **0** |
+| 引用准确率 | ≥95%，达标 |
+| 裁判失败 / 幻觉标记 | 0 / 0 |
+
+> 裁判与答题同属 DeepSeek（不同调用），存在同源偏袒风险；报告已列为局限。
+> G 类剩余 2 道 1 分（G12 替代条件、G15 病例机制），不影响 G ≥80% 与差距 ≥25pp。
 
 ---
 
