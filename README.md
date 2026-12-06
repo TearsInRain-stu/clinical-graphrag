@@ -20,7 +20,7 @@
 
 **默认状态：不填 key 也能跑，但那时是「规则引擎 + 图谱检索」，不是模型生成。**
 
-填入 `LLM_API_KEY` 后，右栏「智能问答」才会真正调用模型：
+填入 `LLM_API_KEY` 后，主区「智能问答」视图才会真正调用模型：
 `问题 → 意图路由 → 图谱检索 → 上下文组装 → 生成 → 引用校验`。
 
 > **怎么确认 AI 真的接进去了**（三步，缺一不可）：
@@ -51,7 +51,7 @@
 | `run_eval.py` | 41 题跑批 / 裁判 / 报告（P7.4） | **是** |
 | `answer.py` | 生成 + 引用校验 + 拒答门 | **是** |
 | `llm_client.py` | OpenAI 兼容客户端（仅标准库） | **是** |
-| `app.py` | 三栏工作台（含「智能问答」视图） | 间接 |
+| `app.py` | 侧栏 + 主区工作台（拓扑 / 报告 / 问答） | 间接 |
 | `verify.py` | 36 项验收断言 | 否 |
 
 设计上刻意让**只有两个文件**碰网络。这样「有没有接 AI」是一个可以 grep 出来的事实，
@@ -169,7 +169,7 @@ python 05_qa/validate.py     # 再跑一次，确认生成的题没写坏
 cp .env.example .env          # 填入 LLM_API_KEY / LLM_MODEL
 python llm_client.py          # 应输出 enabled: True
 python answer.py              # usage 里 calls 应 > 0
-streamlit run app.py          # 右栏「智能问答」提问
+streamlit run app.py          # 主区「智能问答」视图提问
 ```
 
 > 做完第 6 步，系统才第一次真的调用模型。
@@ -323,7 +323,7 @@ python run_eval.py --system vector_only
 ```text
 数据层 31 药 / 12 病 / 27 相互作用 / 32 条肾功能规则
 推理层 8 例病例 · 36 项断言全通过
-呈现层 三栏工作台 · 报告七节 · 每条结论带页码
+呈现层 侧栏 + 主区工作台 · 报告七节 · 每条结论带页码
 ```
 
 ---

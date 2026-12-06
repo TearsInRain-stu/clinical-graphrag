@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-app.py — 老年多重用药安全审查 · 三栏工作台（P5.3）
+app.py — 老年多重用药安全审查 · 侧栏工作台（P5.3）
 
-左：患者数字孪生　中：冲突拓扑　右：结构化审查报告
+侧栏：患者数字孪生　主区：冲突拓扑 / 结构化审查报告 / 智能问答
 数据与判定全部来自 data_layer.py / reasoning.py，本文件只负责呈现。
 """
 from __future__ import annotations
@@ -39,13 +39,13 @@ SEVERITY_LABEL = {
 }
 _SEV_RANK = {"absolute": 0, "high": 1, "caution": 2, "info": 3}
 
-NODE_COLOR = {"drug": "#1F3A5F", "disease": "#5B7C99", "adr": "#8C2F39"}
+NODE_COLOR = {"drug": "#0F4C81", "disease": "#64748B", "adr": "#B42318"}
 NODE_SHAPE = {"drug": "circle", "disease": "box", "adr": "diamond"}
 EDGE_COLOR = {
-    "absolute": "#D64545",
-    "high": "#E08B3C",
-    "caution": "#9AA5B1",
-    "info": "#9AA5B1",
+    "absolute": "#C2413B",
+    "high": "#C77A2E",
+    "caution": "#94A3B8",
+    "info": "#94A3B8",
 }
 EDGE_WIDTH = {"absolute": 3, "high": 2, "caution": 1.5, "info": 1}
 
@@ -132,13 +132,565 @@ def _target_id(disease_map: dict, condition_map: dict, name: str) -> str | None:
     return disease_map.get(name) or condition_map.get(name)
 
 
-def _card(label: str, value: int, color: str) -> str:
+_CSS = """
+<style>
+:root {
+  --brand: #0F766E;
+  --brand-deep: #115E59;
+  --ink: #0F172A;
+  --muted: #64748B;
+  --line: #E3E9F0;
+  --surface: #FFFFFF;
+  --canvas: #F4F7FA;
+}
+html, body, [class*="css"] {
+  font-family: "Inter", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+[data-testid="stAppViewContainer"] {
+  background:
+    radial-gradient(1100px 480px at 78% -12%, rgba(15,118,110,.075), transparent 62%),
+    linear-gradient(180deg, #F7F9FC 0%, #F3F6F9 100%);
+}
+[data-testid="stHeader"] { background: transparent; }
+[data-testid="stToolbar"] { right: 1rem; top: .45rem; }
+#MainMenu, footer, [data-testid="stDecoration"] { visibility: hidden; }
+.block-container {
+  padding-top: 1.25rem;
+  padding-bottom: 2.5rem;
+  max-width: 1460px;
+}
+[data-testid="stSidebar"] {
+  background: #FFFFFF;
+  border-right: 1px solid var(--line);
+}
+[data-testid="stSidebar"] [data-testid="stSidebarContent"] { padding-top: .55rem; }
+[data-testid="stSidebar"] [data-testid="stVerticalBlock"] { gap: .5rem; }
+h1, h2, h3, h4 { color: var(--ink); letter-spacing: -.02em; }
+
+/* ---------- 页头 ---------- */
+.app-head {
+  display: flex; justify-content: space-between; align-items: flex-start;
+  gap: 1.4rem; padding: .05rem 0 .78rem;
+}
+.brand { display: flex; align-items: center; gap: .85rem; }
+.brand-mark {
+  width: 42px; height: 42px; flex: 0 0 42px; border-radius: 12px;
+  background: linear-gradient(135deg, #0F766E, #115E59);
+  color: #FFFFFF; display: flex; align-items: center; justify-content: center;
+  font-size: 23px; font-weight: 700;
+  box-shadow: 0 8px 18px rgba(15,118,110,.22);
+}
+.eyebrow {
+  font-size: 9.5px; letter-spacing: .14em; font-weight: 800;
+  color: #6B7C93; text-transform: uppercase;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.app-head .brand h1 {
+  font-size: 1.55rem; line-height: 1.16; font-weight: 800;
+  margin: .13rem 0 .16rem;
+}
+.app-head .sub { font-size: .77rem; color: #6B7C93; }
+.head-chips {
+  display: flex; gap: .42rem; flex-wrap: wrap;
+  justify-content: flex-end; padding-top: .35rem;
+}
+.chip {
+  display: inline-flex; align-items: center; gap: .38rem;
+  padding: .32rem .6rem; border-radius: 999px;
+  font-size: .68rem; font-weight: 650; white-space: nowrap;
+  border: 1px solid #E2E8F0; background: #FFFFFF; color: #475569;
+}
+.chip.on { background: #E8F7F4; border-color: #B7E4DD; color: #0F766E; }
+.chip.off { background: #FFF7ED; border-color: #FED7AA; color: #B45309; }
+.chip .dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: #94A3B8; display: inline-block;
+}
+.chip.on .dot { background: #0F766E; }
+.chip.off .dot { background: #D97706; }
+
+/* ---------- 患者横幅 ---------- */
+.patient-card {
+  position: relative; overflow: hidden;
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 1.1rem; flex-wrap: wrap;
+  background: var(--surface); border: 1px solid var(--line);
+  border-radius: 16px; padding: .8rem 1rem .8rem 1.15rem;
+  box-shadow: 0 8px 24px rgba(15,23,42,.045);
+  margin-bottom: .85rem;
+}
+.patient-card::before {
+  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px;
+  background: linear-gradient(180deg, #0F766E, #5EEAD4);
+}
+.patient-main {
+  display: flex; align-items: center; gap: .75rem;
+  flex: 1 1 210px; min-width: 210px;
+}
+.p-avatar {
+  width: 42px; height: 42px; flex: 0 0 42px; border-radius: 11px;
+  background: #EEF6F5; color: #0F766E;
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 800; font-size: .9rem; letter-spacing: .03em;
+}
+.p-name { font-size: 1.08rem; font-weight: 750; line-height: 1.25; }
+.p-meta { font-size: .7rem; color: #6B7C93; margin-top: .12rem; }
+.p-event {
+  display: inline-block; margin-top: .28rem; padding: .1rem .42rem;
+  border: 1px solid #EEF2F6; border-radius: 6px;
+  background: #F8FAFC; color: #334155; font-size: .72rem;
+}
+.vitals {
+  display: flex; gap: .32rem; flex-wrap: wrap;
+  flex: 1 1 330px; justify-content: flex-end;
+}
+.vital {
+  min-width: 58px; padding: .36rem .52rem; border-radius: 9px;
+  background: #F8FAFC; border: 1px solid #EDF1F5;
+}
+.vital span {
+  display: block; font-size: .58rem; font-weight: 650;
+  color: #8493A5; letter-spacing: .02em; line-height: 1.3;
+}
+.vital b {
+  display: block; margin-top: .05rem; font-size: .8rem;
+  color: var(--ink); white-space: nowrap; line-height: 1.3;
+}
+.risk {
+  min-width: 96px; padding: .48rem .62rem; border-radius: 10px;
+  border: 1px solid; text-align: left; flex: 0 0 auto;
+}
+.risk .r-label {
+  display: block; font-size: .6rem; font-weight: 700;
+  letter-spacing: .04em; opacity: .8;
+}
+.risk .r-num {
+  display: block; margin-top: .1rem; font-size: 1.3rem;
+  font-weight: 800; line-height: 1.05;
+}
+.risk .r-sub { display: block; font-size: .62rem; margin-top: .12rem; }
+.risk.danger { background: #FEF2F2; border-color: #FECACA; color: #B42318; }
+.risk.warn { background: #FFF8ED; border-color: #FDE3BF; color: #B45309; }
+.risk.safe { background: #ECFDF5; border-color: #BBF7D0; color: #047857; }
+
+/* ---------- KPI ---------- */
+.kpi {
+  background: var(--surface); border: 1px solid var(--line);
+  border-radius: 14px; padding: .62rem .85rem;
+  box-shadow: 0 6px 18px rgba(15,23,42,.035);
+  position: relative; overflow: hidden; min-height: 78px;
+}
+.kpi::before {
+  content: ""; position: absolute; left: 0; top: 0; bottom: 0;
+  width: 3px; background: var(--tone);
+}
+.kpi.red { --tone: #B42318; }
+.kpi.amber { --tone: #B54708; }
+.kpi.slate { --tone: #64748B; }
+.kpi-label {
+  display: flex; align-items: center; gap: .4rem;
+  font-size: .72rem; font-weight: 650; color: #5B6B7F;
+}
+.kpi-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--tone); display: inline-block;
+}
+.kpi-value {
+  font-size: 1.55rem; font-weight: 800; color: var(--ink);
+  line-height: 1.08; margin-top: .1rem;
+}
+.kpi-hint { font-size: .6rem; color: #8A97A8; }
+
+/* ---------- 视图标题 ---------- */
+.view-head {
+  display: flex; align-items: flex-end; justify-content: space-between;
+  gap: 1rem; flex-wrap: wrap; margin: .25rem 0 .65rem;
+}
+.view-head h2 { font-size: 1.14rem; font-weight: 800; margin: .06rem 0 0; }
+.view-note { font-size: .68rem; color: #7B8A9E; margin-top: .1rem; }
+.legend-row {
+  display: flex; align-items: center; gap: .65rem; flex-wrap: wrap;
+  padding: .3rem .55rem; border-radius: 9px;
+  border: 1px solid #E8EDF3; background: rgba(255,255,255,.7);
+}
+.legend-item {
+  display: inline-flex; align-items: center; gap: .28rem;
+  font-size: .62rem; color: #64748B; white-space: nowrap;
+}
+.lg-dot { width: 8px; height: 8px; border-radius: 50%; background: #0F4C81; }
+.lg-rect { width: 11px; height: 8px; border-radius: 2px; background: #64748B; }
+.lg-diamond {
+  width: 8px; height: 8px; background: #B42318;
+  transform: rotate(45deg); border-radius: 1px;
+}
+.lg-line { width: 14px; height: 2px; border-radius: 2px; background: #C2413B; }
+.lg-line.amber { background: #C77A2E; }
+.lg-line.gray { background: #94A3B8; }
+
+/* ---------- 图表卡片 / 空状态 ---------- */
+.graph-shell {
+  background: #FFFFFF; border: 1px solid var(--line); border-radius: 16px;
+  padding: .45rem; box-shadow: 0 10px 28px rgba(15,23,42,.05);
+  overflow: hidden;
+}
+.empty {
+  display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: .28rem; text-align: center;
+  padding: 2.6rem 1rem; border: 1px dashed #D7E0EA;
+  border-radius: 14px; background: rgba(255,255,255,.55);
+}
+.empty-icon { font-size: 1.6rem; color: #A7B4C4; line-height: 1; }
+.empty b { font-size: .88rem; color: #334155; }
+.empty span { font-size: .72rem; color: #8493A5; max-width: 420px; }
+
+/* ---------- 侧栏 ---------- */
+.side-brand {
+  display: flex; align-items: center; gap: .65rem;
+  padding: .1rem 0 .75rem; margin-bottom: .1rem;
+  border-bottom: 1px solid #EEF2F6;
+}
+.side-logo {
+  width: 32px; height: 32px; border-radius: 9px;
+  display: flex; align-items: center; justify-content: center;
+  background: #E8F7F4; color: #0F766E; font-size: 15px; font-weight: 800;
+}
+.side-brand b { display: block; font-size: .84rem; color: var(--ink); line-height: 1.2; }
+.side-brand span {
+  display: block; font-size: .56rem; letter-spacing: .13em;
+  color: #94A3B8; font-weight: 700; margin-top: .1rem;
+}
+.side-section {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: .5rem; min-height: 22px; margin: .68rem 0 .18rem;
+  padding: .05rem 0 .1rem; line-height: 1.4;
+}
+.side-section span {
+  font-size: .72rem; font-weight: 800; letter-spacing: .07em;
+  color: #0B5F58; text-transform: uppercase; line-height: 1.4;
+}
+[data-testid="stSidebar"] [data-testid="stMarkdownContainer"]:has(> .side-section) {
+  margin-bottom: 0 !important; height: auto !important; overflow: visible !important;
+}
+.side-section em {
+  font-size: .62rem; font-style: normal; color: #9AA7B8;
+  line-height: 1.4; text-align: right;
+}
+.side-summary {
+  display: flex; align-items: center; gap: .38rem;
+  margin-top: .3rem; padding: .48rem .6rem;
+  border-radius: 9px; background: #F8FAFC; border: 1px solid #EEF2F6;
+  font-size: .68rem; color: #64748B;
+}
+.side-summary b { color: var(--ink); }
+.side-summary .s-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: #0F766E; display: inline-block;
+}
+[data-testid="stSidebar"] label p {
+  font-size: .72rem; font-weight: 600; color: #5B6B7F;
+}
+[data-testid="stSidebar"] [data-baseweb="select"] > div,
+[data-testid="stSidebar"] [data-baseweb="input"] > div {
+  border-radius: 8px; border-color: #DCE3EB; background: #FBFCFE;
+}
+[data-testid="stSidebar"] [data-baseweb="input"] input { font-size: .8rem; }
+[data-testid="stMultiSelectTagsContainer"] > span > span {
+  background: #E8F7F4 !important; border-radius: 6px !important;
+}
+[data-testid="stMultiSelectTagsContainer"] > span > span span {
+  color: #0F766E !important; font-weight: 600;
+}
+[data-testid="stMultiSelectTagsContainer"] > span > span svg {
+  color: #0F766E !important; fill: #0F766E !important;
+}
+
+/* ---------- 控件 ---------- */
+.stButton > button, .stDownloadButton > button {
+  border-radius: 10px; border: 1px solid #D8E0EA;
+  font-weight: 650; min-height: 2.55rem;
+  transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease;
+}
+.stButton > button:hover, .stDownloadButton > button:hover {
+  transform: translateY(-1px); border-color: #B9C6D4;
+  box-shadow: 0 6px 16px rgba(15,23,42,.08);
+}
+.stButton > button[kind="primary"], .stDownloadButton > button[kind="primary"] {
+  background: var(--brand); border-color: var(--brand); color: #FFFFFF;
+  box-shadow: 0 5px 14px rgba(15,118,110,.2);
+}
+.stButton > button[kind="primary"]:hover,
+.stDownloadButton > button[kind="primary"]:hover {
+  background: var(--brand-deep); border-color: var(--brand-deep);
+  color: #FFFFFF;
+}
+[data-testid="stRadio"] [role="radiogroup"] {
+  display: flex; flex-wrap: nowrap; gap: 3px;
+  background: #EDF2F6; border: 1px solid #E5EBF2;
+  padding: 4px; border-radius: 11px;
+}
+[data-testid="stRadio"] [role="radiogroup"] label {
+  flex: 1 1 0; display: flex; align-items: center; justify-content: center;
+  margin: 0 !important; padding: 6px 10px !important;
+  border-radius: 8px; background: transparent;
+  transition: background .12s ease, box-shadow .12s ease;
+}
+[data-testid="stRadio"] [role="radiogroup"] label > div > div:first-child {
+  display: none !important;
+}
+[data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) {
+  background: #FFFFFF; box-shadow: 0 1px 5px rgba(15,23,42,.13);
+}
+[data-testid="stRadio"] [role="radiogroup"] label p {
+  font-size: .76rem; font-weight: 650; color: #64748B; white-space: nowrap;
+}
+[data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) p {
+  color: #0F766E;
+}
+[data-testid="stForm"] { border: 0; padding: 0; }
+[data-testid="stTextInput"] [data-baseweb="input"] {
+  border-radius: 10px; background: #FFFFFF;
+}
+[data-testid="stTextInput"] input { font-size: .86rem; }
+[data-testid="stAlert"] { border-radius: 11px; border: 1px solid #E2E8F0; }
+[data-testid="stVerticalBlockBorderWrapper"] {
+  background: #FFFFFF; border-color: var(--line) !important;
+  border-radius: 14px;
+}
+
+/* ---------- Markdown 报告 ---------- */
+[data-testid="stMarkdownContainer"] h1 {
+  font-size: 1.48rem; line-height: 1.25; font-weight: 800;
+  margin: .1rem 0 .85rem;
+}
+[data-testid="stMarkdownContainer"] h2 {
+  font-size: 1.02rem; font-weight: 800; margin-top: 1.45rem;
+  border-left: 3px solid var(--brand); padding-left: .55rem;
+}
+[data-testid="stMarkdownContainer"] h3 {
+  font-size: .9rem; font-weight: 750; margin-top: 1rem;
+}
+[data-testid="stMarkdownContainer"] table {
+  width: 100%; border-collapse: collapse; font-size: .78rem;
+  margin: .55rem 0 .9rem; border-radius: 8px; overflow: hidden;
+}
+[data-testid="stMarkdownContainer"] th {
+  background: #F1F5F9; color: #334155; font-weight: 700;
+  text-align: left; padding: .4rem .55rem; border: 1px solid #E2E8F0;
+}
+[data-testid="stMarkdownContainer"] td {
+  padding: .38rem .55rem; border: 1px solid #E8EDF3; vertical-align: top;
+}
+[data-testid="stMarkdownContainer"] tr:nth-child(even) td { background: #FBFCFE; }
+[data-testid="stMarkdownContainer"] blockquote {
+  border-left: 3px solid #CBD5E1; color: #475569;
+  background: #F8FAFC; padding: .45rem .7rem; border-radius: 0 7px 7px 0;
+}
+[data-testid="stMarkdownContainer"] code {
+  background: #F1F5F9; color: #0F4C81; border-radius: 4px;
+}
+
+/* ---------- 问答 ---------- */
+.qa-banner {
+  display: flex; align-items: flex-start; gap: .65rem;
+  padding: .7rem .9rem .76rem; border-radius: 12px; margin-bottom: .7rem;
+  border: 1px solid; line-height: 1.5;
+}
+.qa-banner.on { background: #F0FBF9; border-color: #B7E4DD; color: #115E59; }
+.qa-banner.off { background: #FFF8ED; border-color: #FDE3BF; color: #92400E; }
+.qa-ico {
+  width: 24px; height: 24px; flex: 0 0 24px; border-radius: 7px;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(255,255,255,.75); font-size: .8rem;
+}
+.qa-banner b { display: block; font-size: .76rem; line-height: 1.45; }
+.qa-banner span {
+  display: block; font-size: .68rem; opacity: .85;
+  margin-top: .12rem; line-height: 1.55;
+}
+.answer-meta {
+  display: flex; align-items: center; gap: .38rem; flex-wrap: wrap;
+  margin: .7rem 0 .45rem;
+}
+.tag {
+  display: inline-flex; align-items: center; padding: .18rem .46rem;
+  border-radius: 999px; font-size: .62rem; font-weight: 650;
+  background: #F1F5F9; border: 1px solid #E2E8F0; color: #475569;
+}
+.tag.ok { background: #ECFDF5; border-color: #BBF7D0; color: #047857; }
+.tag.warn { background: #FFF7ED; border-color: #FED7AA; color: #B45309; }
+.app-foot {
+  display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
+  margin-top: 2rem; padding-top: .8rem;
+  border-top: 1px solid #E2E8F0; font-size: .65rem; color: #94A3B8;
+}
+
+@media (max-width: 980px) {
+  .app-head { flex-direction: column; }
+  .head-chips { justify-content: flex-start; padding-top: 0; }
+  .patient-card { align-items: flex-start; }
+}
+</style>
+"""
+
+
+def _inject_theme() -> None:
+    st.markdown(_CSS, unsafe_allow_html=True)
+
+
+def _header_html() -> str:
+    ai_on = llm_client.enabled()
+    ai_chip = (
+        '<span class="chip on"><span class="dot"></span>AI 已启用</span>'
+        if ai_on
+        else '<span class="chip off"><span class="dot"></span>AI 未启用 · 规则模式</span>'
+    )
     return (
-        f'<div style="background:{color};color:#FFFFFF;border-radius:8px;'
-        f'padding:14px 10px;text-align:center;">'
-        f'<div style="font-size:13px;opacity:0.92;">{label}</div>'
-        f'<div style="font-size:28px;font-weight:700;line-height:1.25;">{value}</div>'
-        f"</div>"
+        '<div class="app-head">'
+        '<div class="brand">'
+        '<div class="brand-mark">✚</div>'
+        '<div>'
+        '<div class="eyebrow">Geriatric Polypharmacy · CDS</div>'
+        '<h1>老年多重用药安全审查</h1>'
+        '<div class="sub">跨科室用药清单合并 · 相互作用与肾功能核查 · 每条结论可回溯页码</div>'
+        "</div>"
+        "</div>"
+        f'<div class="head-chips">{ai_chip}'
+        '<span class="chip"><span class="dot"></span>虚构教学数据</span>'
+        "</div>"
+        "</div>"
+    )
+
+
+def _hero_html(
+    g: Graph,
+    patient: dict[str, Any],
+    case_id: str,
+    result: dict[str, list[Finding]],
+) -> str:
+    row = g.patients.get(case_id, {})
+    name = html.escape(str(row.get("name") or "当前患者"))
+    dept = html.escape(str(row.get("trigger_dept") or "门诊"))
+    event = html.escape(str(row.get("event") or ""))
+    stage = g.stage_of(patient.get("egfr", 0))
+    sbp, dbp = patient.get("sbp"), patient.get("dbp")
+    bp = "未知" if sbp is None or dbp is None else f"{int(sbp)}/{int(dbp)}"
+    potassium = _fmt_opt(patient.get("potassium"))
+    sex = html.escape(str(patient.get("sex") or "—"))
+    drugs_n = len(patient.get("drugs") or [])
+    diseases_n = len(patient.get("diseases") or [])
+
+    absolute_n = len(result.get("absolute", []))
+    high_n = len(result.get("high", []))
+    if absolute_n:
+        risk_cls, risk_num, risk_sub = "danger", f"{absolute_n} 项", "绝对禁忌 · 立即处置"
+    elif high_n:
+        risk_cls, risk_num, risk_sub = "warn", f"{high_n} 项", "高危 · 需调整方案"
+    else:
+        risk_cls, risk_num, risk_sub = "safe", "0 项", "未发现绝对禁忌"
+
+    return (
+        '<div class="patient-card">'
+        '<div class="patient-main">'
+        f'<div class="p-avatar">{html.escape(case_id)}</div>'
+        "<div>"
+        f'<div class="p-name">{name}</div>'
+        f'<div class="p-meta">{html.escape(case_id)} · {dept} · 当前患者</div>'
+        f'<div class="p-event">{event}</div>'
+        "</div>"
+        "</div>"
+        '<div class="vitals">'
+        f'<div class="vital"><span>年龄 / 性别</span><b>{int(patient.get("age", 0))} 岁 · {sex}</b></div>'
+        f'<div class="vital"><span>eGFR</span><b>{float(patient.get("egfr", 0)):.0f} · {stage}</b></div>'
+        f'<div class="vital"><span>血压 mmHg</span><b>{bp}</b></div>'
+        f'<div class="vital"><span>血钾 mmol/L</span><b>{potassium}</b></div>'
+        f'<div class="vital"><span>用药 / 合并症</span><b>{drugs_n} / {diseases_n}</b></div>'
+        "</div>"
+        f'<div class="risk {risk_cls}">'
+        '<span class="r-label">风险状态</span>'
+        f'<span class="r-num">{risk_num}</span>'
+        f'<span class="r-sub">{risk_sub}</span>'
+        "</div>"
+        "</div>"
+    )
+
+
+def _kpi(label: str, value: int, hint: str, tone: str) -> str:
+    return (
+        f'<div class="kpi {tone}">'
+        f'<div class="kpi-label"><span class="kpi-dot"></span>{html.escape(label)}</div>'
+        f'<div class="kpi-value">{value}</div>'
+        f'<div class="kpi-hint">{html.escape(hint)}</div>'
+        "</div>"
+    )
+
+
+def _side_brand() -> str:
+    return (
+        '<div class="side-brand">'
+        '<div class="side-logo">✚</div>'
+        "<div><b>用药审查</b><span>CDS WORKBENCH</span></div>"
+        "</div>"
+    )
+
+
+def _side_section(title: str, note: str = "") -> None:
+    note_html = f"<em>{html.escape(note)}</em>" if note else ""
+    st.markdown(
+        f'<div class="side-section"><span>{html.escape(title)}</span>{note_html}</div>',
+        unsafe_allow_html=True,
+    )
+
+
+def _view_head(eyebrow: str, title: str, note: str = "", extra: str = "") -> str:
+    return (
+        '<div class="view-head">'
+        "<div>"
+        f'<div class="eyebrow">{html.escape(eyebrow)}</div>'
+        f"<h2>{html.escape(title)}</h2>"
+        f'<div class="view-note">{html.escape(note)}</div>'
+        "</div>"
+        f"{extra}"
+        "</div>"
+    )
+
+
+def _legend_html() -> str:
+    return (
+        '<div class="legend-row">'
+        '<span class="legend-item"><i class="lg-dot"></i>药物</span>'
+        '<span class="legend-item"><i class="lg-rect"></i>疾病</span>'
+        '<span class="legend-item"><i class="lg-diamond"></i>不良反应</span>'
+        '<span class="legend-item"><i class="lg-line"></i>绝对禁忌</span>'
+        '<span class="legend-item"><i class="lg-line amber"></i>高危</span>'
+        '<span class="legend-item"><i class="lg-line gray"></i>慎用</span>'
+        "</div>"
+    )
+
+
+def _empty_state(title: str, detail: str, icon: str = "◌") -> None:
+    st.markdown(
+        '<div class="empty">'
+        f'<div class="empty-icon">{html.escape(icon)}</div>'
+        f"<b>{html.escape(title)}</b>"
+        f"<span>{html.escape(detail)}</span>"
+        "</div>",
+        unsafe_allow_html=True,
+    )
+
+
+def _qa_banner(ai_on: bool) -> str:
+    if ai_on:
+        return (
+            '<div class="qa-banner on"><div class="qa-ico">✦</div><div>'
+            "<b>AI 已启用 · GraphRAG 回答</b>"
+            "<span>先路由意图，再检索图谱与原文；回答附 [E*]/[P*] 引用，可回查页码。</span>"
+            "</div></div>"
+        )
+    return (
+        '<div class="qa-banner off"><div class="qa-ico">◇</div><div>'
+        "<b>AI 未启用 · 当前展示图谱检索结果</b>"
+        "<span>这不是模型生成。在项目根目录的 .env 填入 LLM_API_KEY 后即可启用生成。</span>"
+        "</div></div>"
     )
 
 
@@ -505,8 +1057,17 @@ def _svg(nodes: list[_Node], edges: list[_Edge]) -> str:
     node_by_id = {n.id: n for n in nodes}
     parts = [
         '<svg viewBox="0 0 900 420" xmlns="http://www.w3.org/2000/svg" '
-        'style="width:100%;height:auto;display:block;">',
-        '<rect width="900" height="420" fill="#FFFFFF"/>',
+        'style="width:100%;height:auto;display:block;border-radius:12px;">',
+        "<defs>"
+        '<pattern id="dotGrid" width="22" height="22" patternUnits="userSpaceOnUse">'
+        '<circle cx="1" cy="1" r="1" fill="#E2E8F0"/>'
+        "</pattern>"
+        '<filter id="nodeShadow" x="-25%" y="-25%" width="150%" height="150%">'
+        '<feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.18"/>'
+        "</filter>"
+        "</defs>",
+        '<rect width="900" height="420" fill="#FCFDFE"/>',
+        '<rect width="900" height="420" fill="url(#dotGrid)"/>',
     ]
 
     for edge in edges:
@@ -516,7 +1077,7 @@ def _svg(nodes: list[_Node], edges: list[_Edge]) -> str:
         parts.append(
             f'<line x1="{a.x:.1f}" y1="{a.y:.1f}" x2="{b.x:.1f}" y2="{b.y:.1f}" '
             f'stroke="{EDGE_COLOR[edge.severity]}" '
-            f'stroke-width="{EDGE_WIDTH[edge.severity]}"'
+            f'stroke-width="{EDGE_WIDTH[edge.severity]}" stroke-opacity="0.9"'
             f'{dash} stroke-linecap="round">'
             f"<title>{html.escape(edge.mechanism)}｜第 {edge.page} 页</title>"
             f"</line>"
@@ -527,21 +1088,23 @@ def _svg(nodes: list[_Node], edges: list[_Edge]) -> str:
         if node.kind == "drug":
             parts.append(
                 f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="34" '
-                f'fill="{NODE_COLOR["drug"]}" stroke="#FFFFFF" stroke-width="1.5"/>'
+                f'fill="{NODE_COLOR["drug"]}" stroke="#FFFFFF" stroke-width="2" '
+                'filter="url(#nodeShadow)"/>'
             )
             max_chars, font_size = 8, 10.5
         elif node.kind == "disease":
             parts.append(
                 f'<rect x="{cx - 52:.1f}" y="{cy - 21:.1f}" width="104" height="42" '
                 f'rx="11" fill="{NODE_COLOR["disease"]}" '
-                'stroke="#FFFFFF" stroke-width="1.5"/>'
+                'stroke="#FFFFFF" stroke-width="2" filter="url(#nodeShadow)"/>'
             )
             max_chars, font_size = 8, 10.5
         else:
             parts.append(
                 f'<polygon points="{cx:.1f},{cy - 28:.1f} {cx + 36:.1f},{cy:.1f} '
                 f'{cx:.1f},{cy + 28:.1f} {cx - 36:.1f},{cy:.1f}" '
-                f'fill="{NODE_COLOR["adr"]}" stroke="#FFFFFF" stroke-width="1.5"/>'
+                f'fill="{NODE_COLOR["adr"]}" stroke="#FFFFFF" stroke-width="2" '
+                'filter="url(#nodeShadow)"/>'
             )
             max_chars, font_size = 4, 10
 
@@ -613,7 +1176,10 @@ def _render_topology(nodes: list[_Node], edges: list[_Edge]) -> None:
             return
         except Exception:
             pass
-    st.markdown(_svg(nodes, edges), unsafe_allow_html=True)
+    st.markdown(
+        f'<div class="graph-shell">{_svg(nodes, edges)}</div>',
+        unsafe_allow_html=True,
+    )
 
 
 # ----------------------------------------------------------------------
@@ -709,48 +1275,51 @@ def _render_qa(g: Graph, patient: dict[str, Any]) -> None:
       勾选式走 reasoning.review()，穷举已知边，结果可复现；
       问答走 answer.ask()，先判断「该查什么」，再由模型组织语言。
     """
-    if llm_client.enabled():
-        st.success("AI 已启用 · 回答附 [E*]/[P*] 引用，可回查原文页码")
-    else:
-        st.warning(
-            "AI 未启用（未检测到 LLM_API_KEY）。当前展示的是图谱检索结果，**非模型生成**。\n\n"
-            "在项目根目录创建 .env 并填入 LLM_API_KEY 后即可启用生成。"
-        )
+    ai_on = llm_client.enabled()
+    st.markdown(_qa_banner(ai_on), unsafe_allow_html=True)
 
     def _fill(text: str) -> None:
         st.session_state["qa_input"] = text
 
-    st.text_input(
-        "提问",
-        key="qa_input",
-        placeholder="例如：氨茶碱和克拉霉素能一起用吗？",
-        label_visibility="collapsed",
-    )
+    with st.form("qa_form"):
+        q_col, ask_col = st.columns([5.2, 1.1])
+        with q_col:
+            st.text_input(
+                "提问",
+                key="qa_input",
+                placeholder="例如：氨茶碱和克拉霉素能一起用吗？",
+                label_visibility="collapsed",
+            )
+        with ask_col:
+            ask = st.form_submit_button(
+                "提问", type="primary", use_container_width=True
+            )
 
+    _side_section("示例问题", "L / M / G / U")
     ex1, ex2, ex3 = st.columns(3)
     with ex1:
         st.button(
-            "G 类 · 西柚汁几类几种",
+            "G · 西柚汁几类几种",
             use_container_width=True,
             on_click=_fill,
             args=("这份指南中，与西柚汁有相互作用的药物共有几类几种？",),
         )
     with ex2:
         st.button(
-            "M 类 · 两药能否联用",
+            "M · 两药能否联用",
             use_container_width=True,
             on_click=_fill,
             args=("氨茶碱和克拉霉素能一起用吗？",),
         )
     with ex3:
         st.button(
-            "U 类 · 库外药物",
+            "U · 库外药物拒答",
             use_container_width=True,
             on_click=_fill,
             args=("替尔泊肽的起始剂量是多少？",),
         )
 
-    if st.button("提问", type="primary", use_container_width=True):
+    if ask:
         question = (st.session_state.get("qa_input") or "").strip()
         if not question:
             st.info("请先输入问题。")
@@ -765,27 +1334,30 @@ def _render_qa(g: Graph, patient: dict[str, Any]) -> None:
         )
         return
 
-    st.markdown(result["text"])
-
-    tags = [f"路由 {result['route']}"]
+    tags = [f'<span class="tag">路由 {html.escape(str(result["route"]))}</span>']
     if result.get("degraded"):
-        tags.append("规则降级")
+        tags.append('<span class="tag warn">规则降级</span>')
     if result.get("refused"):
-        tags.append("已拒答")
+        tags.append('<span class="tag warn">已拒答</span>')
     if result.get("refs"):
+        precision = (result.get("citation_precision") or 0) * 100
         tags.append(
-            f"引用 {result['refs']} 处 · 有效 {result['citation_precision'] * 100:.0f}%"
+            f'<span class="tag ok">引用 {result["refs"]} 处 · 有效 {precision:.0f}%</span>'
         )
-    st.caption(" · ".join(tags))
+    st.markdown(f'<div class="answer-meta">{"".join(tags)}</div>', unsafe_allow_html=True)
+
+    with st.container(border=True):
+        st.markdown(result["text"])
 
 
 def main() -> None:
-    st.set_page_config(layout="wide", page_title="老年多重用药安全审查")
-    st.header("老年多重用药安全审查")
-    st.caption(
-        "数据来源：02_data/*.csv ｜ 虚构教学资料，基于真实药理机制构造，"
-        "不得用于任何真实临床决策"
+    st.set_page_config(
+        layout="wide",
+        page_title="老年多重用药安全审查 · CDS",
+        page_icon="✚",
     )
+    _inject_theme()
+    st.markdown(_header_html(), unsafe_allow_html=True)
 
     problem = _schema_problem()
     if problem:
@@ -802,11 +1374,12 @@ def main() -> None:
 
     # ---------------- 侧栏：患者数字孪生 ----------------
     with st.sidebar:
-        st.subheader("患者数字孪生")
+        st.markdown(_side_brand(), unsafe_allow_html=True)
+        _side_section("患者数字孪生", "载入病例")
 
         def case_label(pid: str) -> str:
             row = g.patients[pid]
-            return f"{pid} · {row['name']} · {row['event']}"
+            return f"{pid} · {row['name']}"
 
         st.selectbox(
             "载入病例",
@@ -814,8 +1387,10 @@ def main() -> None:
             format_func=case_label,
             key="case_id",
             on_change=_load_case,
+            label_visibility="collapsed",
         )
 
+        _side_section("生命体征", "可手动覆盖")
         age_col, sex_col = st.columns(2)
         with age_col:
             age = st.number_input(
@@ -865,23 +1440,14 @@ def main() -> None:
                 placeholder="未知",
             )
 
-        diseases = st.multiselect(
-            "疾病",
-            options=list(g.diseases),
-            format_func=lambda did: (
-                f"{g.diseases[did]['name']} · {g.diseases[did]['abbr']}"
-            ),
-            key="disease_ids",
-        )
-
-        # 先用当前已选药物算一遍，用于给选项加 ⚠（值仍是 id，不会改动已选）
+        # 先用当前已选药物与合并症算一遍，用于给药物选项加 ⚠
         preview_patient = {
             "age": age,
             "egfr": egfr,
             "sbp": sbp,
             "dbp": dbp,
             "potassium": potassium,
-            "diseases": diseases,
+            "diseases": list(_ss_get("disease_ids", [])),
             "drugs": list(_ss_get("drug_ids", [])),
             "sex": sex,
         }
@@ -892,19 +1458,30 @@ def main() -> None:
             row = g.drugs[mid]
             alias = row["alias"].replace("|", "/")
             label = f"{row['name']} · {alias}" if alias else row["name"]
-            return label + (" ⚠" if mid in warn_ids else "")
+            return ("⚠ " if mid in warn_ids else "") + label
 
+        _side_section("用药清单", "⚠ = 绝对禁忌")
         drugs = st.multiselect(
             "药物",
             options=list(g.drugs),
             format_func=drug_label,
             key="drug_ids",
+            label_visibility="collapsed",
         )
         if warn_ids:
             names = "、".join(
                 g.dname(mid) for mid in sorted(warn_ids, key=_mid_key)
             )
             st.error(f"⚠ 已触发绝对禁忌的药物：{names}")
+
+        _side_section("合并症", "多选")
+        diseases = st.multiselect(
+            "疾病",
+            options=list(g.diseases),
+            format_func=lambda did: g.diseases[did]["name"],
+            key="disease_ids",
+            label_visibility="collapsed",
+        )
 
         patient = {
             "age": age,
@@ -917,23 +1494,33 @@ def main() -> None:
             "sex": sex,
         }
         result = _review(g, patient)
-        st.caption(f"已选 {len(drugs)} 种药 × {len(diseases)} 种病")
+        st.markdown(
+            '<div class="side-summary"><span class="s-dot"></span>'
+            f"已选 <b>{len(drugs)}</b> 种药 · <b>{len(diseases)}</b> 种合并症"
+            "</div>",
+            unsafe_allow_html=True,
+        )
 
-    # ---------------- 主区：指标卡 + 视图切换 ----------------
+    # ---------------- 主区：患者摘要 + 指标卡 + 视图切换 ----------------
+    st.markdown(
+        _hero_html(g, patient, st.session_state.case_id, result),
+        unsafe_allow_html=True,
+    )
+
     card_left, card_mid, card_right = st.columns(3)
     with card_left:
         st.markdown(
-            _card("绝对禁忌", len(result["absolute"]), "#D64545"),
+            _kpi("绝对禁忌", len(result["absolute"]), "立即停用 / 换药", "red"),
             unsafe_allow_html=True,
         )
     with card_mid:
         st.markdown(
-            _card("高危", len(result["high"]), "#E08B3C"),
+            _kpi("高危", len(result["high"]), "需调整方案", "amber"),
             unsafe_allow_html=True,
         )
     with card_right:
         st.markdown(
-            _card("慎用", len(result["caution"]), "#9AA5B1"),
+            _kpi("慎用", len(result["caution"]), "监测与随访", "slate"),
             unsafe_allow_html=True,
         )
 
@@ -941,10 +1528,10 @@ def main() -> None:
         st.session_state["show_report"] = True
         st.session_state["view"] = "审查报告"
 
-    action_col, view_col = st.columns([3.2, 1])
+    action_col, view_col = st.columns([1.15, 2.2])
     with action_col:
         st.button(
-            "⚠️ 生成全维用药安全评估",
+            "生成全维用药安全评估",
             type="primary",
             use_container_width=True,
             on_click=_generate_report,
@@ -959,39 +1546,82 @@ def main() -> None:
         )
 
     if view == "冲突拓扑":
+        st.markdown(
+            _view_head(
+                "Interaction Topology",
+                "冲突拓扑",
+                "红色为绝对禁忌，悬停边查看机制与页码",
+                _legend_html(),
+            ),
+            unsafe_allow_html=True,
+        )
         if not drugs:
-            st.markdown(
-                '<div style="color:#9AA5B1;padding:3rem 0;text-align:center;">'
-                "勾选左侧药物后生成拓扑</div>",
-                unsafe_allow_html=True,
+            _empty_state(
+                "尚未选择药物",
+                "从左侧「用药清单」勾选药物，药物、疾病与不良反应之间的冲突会在这里展开。",
             )
         else:
             nodes, edges = _topology_data(g, result, drugs, diseases)
             _render_topology(nodes, edges)
-            st.caption(
-                "形状：圆＝药物　圆角矩形＝疾病　菱形＝不良反应 ｜ "
-                "颜色：红＝绝对禁忌　橙＝高危　灰＝慎用　"
-                "（悬停边查看机制与页码）"
-            )
             if not edges:
-                st.caption("当前未发现可绘制的冲突边。")
+                st.caption("当前用药组合未发现可绘制的冲突边。")
     elif view == "审查报告":
+        st.markdown(
+            _view_head(
+                "Structured Review",
+                "审查报告",
+                "七节结构 · 每条结论附证据页码 · 可导出 Markdown",
+            ),
+            unsafe_allow_html=True,
+        )
         if _ss_get("show_report", False):
             report = _report_md(g, result, patient, st.session_state.case_id)
-            st.markdown(report)
-            st.download_button(
-                "下载 Markdown",
-                data=report,
-                file_name="用药审查报告.md",
-                mime="text/markdown",
-                use_container_width=True,
-            )
+            meta_col, dl_col = st.columns([3.2, 1.1])
+            with meta_col:
+                st.markdown(
+                    '<div class="answer-meta">'
+                    '<span class="tag ok">报告已生成</span>'
+                    '<span class="tag">七节</span>'
+                    '<span class="tag">可回溯</span>'
+                    "</div>",
+                    unsafe_allow_html=True,
+                )
+            with dl_col:
+                st.download_button(
+                    "导出 Markdown",
+                    data=report,
+                    file_name="用药审查报告.md",
+                    mime="text/markdown",
+                    use_container_width=True,
+                )
+            with st.container(border=True):
+                st.markdown(report)
             with st.expander("复制报告文本（st.code 兜底）"):
                 st.code(report, language="markdown")
         else:
-            st.info("点击上方「⚠️ 生成全维用药安全评估」生成报告。")
+            _empty_state(
+                "报告尚未生成",
+                "点击上方「生成全维用药安全评估」，按当前患者与用药清单生成七节报告。",
+                icon="▤",
+            )
     else:
+        st.markdown(
+            _view_head(
+                "GraphRAG Assistant",
+                "智能问答",
+                "自然语言提问 → 意图路由 → 图谱与原文检索 → 生成与引用校验",
+            ),
+            unsafe_allow_html=True,
+        )
         _render_qa(g, patient)
+
+    st.markdown(
+        '<div class="app-foot">'
+        "<span>数据来源：02_data/*.csv · 49 页虚构指南 · 8 例跨科室病例</span>"
+        "<span>仅供教学演示，不得用于任何真实临床决策</span>"
+        "</div>",
+        unsafe_allow_html=True,
+    )
 
 
 if __name__ == "__main__":
