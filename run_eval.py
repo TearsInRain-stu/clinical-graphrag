@@ -6,7 +6,11 @@ run_eval.py — P7.4 41 题跑批与评测报告
     python run_eval.py --system graph_only --limit 5
     python run_eval.py --system graphrag --limit 3
     python run_eval.py --system graphrag
+    python run_eval.py --system graphrag --no-fallback
     python run_eval.py --system vector_only
+
+问答入口与 app.py 共用 qa_service.QAService；Neo4j 不可用时默认
+与页面一起回退 CSV，并在结果/报告里记录 backend。
 
 产出：
     04_eval/results_{system}.jsonl
@@ -25,8 +29,8 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
-from pipeline import Pipeline
 from providers import OllamaProvider, OpenAIProvider
+from qa_service import QAService
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 EVAL_FILE = PROJECT_ROOT / "04_eval" / "eval_set.jsonl"
@@ -82,8 +86,14 @@ def _load_items() -> list[dict[str, Any]]:
     return items
 
 
-def _cache_key(system: str, model: str, question: str, judge_model: str) -> str:
-    raw = f"{system}|{model}|{question}|{judge_model}"
+def _cache_key(
+    system: str,
+    model: str,
+    question: str,
+    judge_model: str,
+    backend: str,
+) -> str:
+    raw = f"{system}|{backend}|{model}|{question}|{judge_model}"
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:24]
 
 
@@ -164,14 +174,21 @@ def _judge(item: dict[str, Any], model_answer: str) -> dict[str, Any]:
 
 
 def _evaluate_one(
-    pipe: Pipeline,
+    pipe: QAService,
     item: dict[str, Any],
     system: str,
     no_cache: bool,
 ) -> dict[str, Any]:
+    pipe.prepare()
     model = os.getenv("LLM_MODEL", "")
     judge_model = os.getenv("JUDGE_MODEL", "deepseek-chat")
-    key = _cache_key(system, model, item["question"], judge_model if system != "graph_only" else "")
+    key = _cache_key(
+        system,
+        model,
+        item["question"],
+        judge_model if system != "graph_only" else "",
+        pipe.backend,
+    )
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     cache_path = CACHE_DIR / f"{key}.json"
 
@@ -184,6 +201,7 @@ def _evaluate_one(
         "type": item["type"],
         "route": answer["route"],
         "system": system,
+        "backend": answer.get("backend", pipe.backend),
         "question": item["question"],
         "answer": answer["text"],
         "score": None,
@@ -210,11 +228,24 @@ def _evaluate_one(
     return row
 
 
-def _run(system: str, limit: int | None, workers: int, no_cache: bool) -> list[dict[str, Any]]:
+def _run(
+    system: str,
+    limit: int | None,
+    workers: int,
+    no_cache: bool,
+    fallback: bool = True,
+) -> list[dict[str, Any]]:
     items = _load_items()
     if limit:
         items = items[:limit]
-    pipe = Pipeline(system)
+    pipe = QAService(system, fallback=fallback)
+    pipe.prepare()
+    print(
+        f"[INFO] system={system} backend={pipe.backend} "
+        f"label={pipe.backend_label}"
+        + (f" error={pipe.error[:120]}" if pipe.error else ""),
+        flush=True,
+    )
     rows: list[dict[str, Any]] = []
 
     if workers <= 1:
@@ -235,6 +266,7 @@ def _run(system: str, limit: int | None, workers: int, no_cache: bool) -> list[d
                     rows.append({
                         "id": item["id"], "type": item["type"],
                         "route": "ERR", "system": system,
+                        "backend": pipe.backend,
                         "question": item["question"], "answer": "",
                         "score": None, "judge_failed": True,
                         "judge_error": str(exc)[:200],
@@ -310,6 +342,18 @@ def _report(limited: bool) -> None:
     v_total = _accuracy(vector)
     g_gap = (g_types["G"] - v_types["G"]) * 100
 
+    backends: dict[str, int] = {}
+    for row in graph:
+        # 旧结果没有 backend 字段；那一轮确实是 Pipeline graphrag 生成的。
+        key = str(
+            row.get("backend")
+            or ("graphrag" if row.get("system") == "graphrag" else row.get("system"))
+            or "unknown"
+        )
+        backends[key] = backends.get(key, 0) + 1
+    backend_text = "、".join(f"{name}×{count}" for name, count in sorted(backends.items()))
+    backend_is_p7 = set(backends) == {"graphrag"}
+
     m_direction = sum(
         1 for row in graph if row["type"] == "M" and row.get("direction_error")
     )
@@ -336,6 +380,7 @@ def _report(limited: bool) -> None:
         "M方向错误=0": m_direction == 0,
         "引用≥95%": avg_citation >= 0.95,
         "G类差距≥25pp": g_gap >= 25,
+        "graphrag后端=P7": backend_is_p7,
     }
     passed = all(gate.values())
 
@@ -395,6 +440,7 @@ def _report(limited: bool) -> None:
         "",
         f"- 总 token（答题 + 裁判）：{total_tokens:,}",
         f"- graphrag 平均延迟：{avg_latency:.0f} ms",
+        f"- graphrag 实际后端：{backend_text}",
         f"- 裁判失败：{judge_failures} 条",
         f"- 幻觉标记：{hallucination} 条；分级错误：{grading_errors} 条；"
         f"M 方向错误：{m_direction} 条",
@@ -410,7 +456,9 @@ def _report(limited: bool) -> None:
         "- 裁判与答题同为 DeepSeek（不同调用），存在同源偏袒风险；"
         "若有第二家 API，应配置 JUDGE_PROVIDER/JUDGE_MODEL 复核。",
         "- vector_only 是「向量召回 + 同模型生成」的对照组，未做检索/生成分离实验。",
-        "- 缓存键包含 system + model + question，换模型或换题需要清理 04_eval/cache。",
+        "- 页面与评测共用 qa_service.QAService；Neo4j 不可用时两边一起回退 CSV，"
+        "报告会标记 backend=legacy_fallback，且「graphrag后端=P7」门禁失败。",
+        "- 缓存键包含 system + backend + model + question，换后端或换模型需要清理 04_eval/cache。",
         "",
     ]
 
@@ -432,11 +480,22 @@ def main() -> int:
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--no-cache", action="store_true")
+    parser.add_argument(
+        "--no-fallback",
+        action="store_true",
+        help="graphrag 的 Neo4j 不可用时直接失败，不回退 CSV",
+    )
     parser.add_argument("--report", action="store_true")
     args = parser.parse_args()
 
     started = time.perf_counter()
-    rows = _run(args.system, args.limit, args.workers, args.no_cache)
+    rows = _run(
+        args.system,
+        args.limit,
+        args.workers,
+        args.no_cache,
+        fallback=(args.system == "graphrag" and not args.no_fallback),
+    )
     _write(args.system, rows, full=args.limit is None)
     print(f"[OK] {args.system} 完成 {len(rows)} 题，"
           f"{time.perf_counter()-started:.1f}s")

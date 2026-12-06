@@ -14,7 +14,7 @@
 | 图谱模型 | 已交付 | `schema.cypher` + `seed.cypher`（318 条语句），可直接导入 Neo4j |
 | 评测集 | 已交付 | 41 题，G 类占 36.6% |
 | 提示词 | 已交付 | P1–P6，含检索生成闭环 |
-| 运行时 | 已交付 | `data_layer` / `reasoning` / `retriever` / `answer` / `app` |
+| 运行时 | 已交付 | `data_layer` / `reasoning` / `retriever` / `answer` / `qa_service` / `app` |
 | **LLM 接入** | **已交付，需填 key** | `llm_client.py` 走 OpenAI 兼容接口；无 key 自动降级 |
 | **Neo4j 查询层** | **P7.1–P7.4 已实现** | `kg_client.py` + `embed_index.py` + `providers.py` + `pipeline.py` / `run_eval.py` |
 
@@ -48,6 +48,7 @@
 | `embed_index.py` | 切块 + 嵌入 + 向量/混合检索（P7.2） | 否 |
 | `providers.py` | OpenAI 兼容 / Ollama 双后端（P7.3） | **是** |
 | `pipeline.py` | 真实 GraphRAG 问答链路（P7.4） | **是** |
+| `qa_service.py` | 统一问答入口（UI / 评测共用，含 CSV 回退） | 间接 |
 | `run_eval.py` | 41 题跑批 / 裁判 / 报告（P7.4） | **是** |
 | `answer.py` | 生成 + 引用校验 + 拒答门 | **是** |
 | `llm_client.py` | OpenAI 兼容客户端（仅标准库） | **是** |
@@ -253,7 +254,8 @@ G08 和 G11 就是冲着这个直觉陷阱出的。答错的人通常不是不�
 
 ## 真实查询层（P7.1–P7.4，可选）
 
-P5/P6 仍走 CSV；P7.1 提供同一套数据的 Neo4j Cypher 查询层。
+P5/P6 的规则报告仍走 CSV；P7.1 提供同一套数据的 Neo4j Cypher 查询层。
+智能问答已通过 `qa_service.py` 统一入口，页面与 41 题评测不再各走一条链路。
 
 ```bash
 # 前置：Neo4j 5.11+，已导入 03_kg/schema.cypher 与 03_kg/seed.cypher
@@ -315,6 +317,29 @@ python run_eval.py --system vector_only
 
 > 裁判与答题同属 DeepSeek（不同调用），存在同源偏袒风险；报告已列为局限。
 > G 类剩余 2 道 1 分（G12 替代条件、G15 病例机制），不影响 G ≥80% 与差距 ≥25pp。
+
+### 统一问答入口（UI = 评测）
+
+`qa_service.py` 是页面和 `run_eval.py` 共用的唯一问答入口：
+
+```text
+app.py ─────────┐
+                ├→ QAService.ask()
+run_eval.py ────┘
+                     ├→ Pipeline("graphrag")   # Neo4j + 向量
+                     └→ answer.ask()            # Neo4j 不可用时回退 CSV
+```
+
+- 正常情况下，两边都走 `Pipeline("graphrag")`。
+- Neo4j 不可用时，两边一起回退 CSV，并在结果里写入
+  `backend=legacy_fallback`；页面会显示「后端 CSV 回退」。
+- 回退后的评测报告会把 `graphrag后端=P7` 门禁标为 FAIL，
+  不会把 CSV 结果包装成 P7 分数。
+- 需要强制验证 P7 链路时使用：
+
+```bash
+python run_eval.py --system graphrag --no-fallback
+```
 
 ---
 

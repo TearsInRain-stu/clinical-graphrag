@@ -52,6 +52,7 @@
 
 - 总 token（答题 + 裁判）：276,007
 - graphrag 平均延迟：2335 ms
+- graphrag 实际后端：graphrag×41
 - 裁判失败：0 条
 - 幻觉标记：0 条；分级错误：0 条；M 方向错误：0 条
 
@@ -63,8 +64,10 @@
 - M方向错误=0：PASS
 - 引用≥95%：PASS
 - G类差距≥25pp：PASS
+- graphrag后端=P7：PASS
 
 - 样本量 41 题、单文档、虚构语料；分数只代表本资料集。
 - 裁判与答题同为 DeepSeek（不同调用），存在同源偏袒风险；若有第二家 API，应配置 JUDGE_PROVIDER/JUDGE_MODEL 复核。
 - vector_only 是「向量召回 + 同模型生成」的对照组，未做检索/生成分离实验。
-- 缓存键包含 system + model + question，换模型或换题需要清理 04_eval/cache。
+- 页面与评测共用 qa_service.QAService；Neo4j 不可用时两边一起回退 CSV，报告会标记 backend=legacy_fallback，且「graphrag后端=P7」门禁失败。
+- 缓存键包含 system + backend + model + question，换后端或换模型需要清理 04_eval/cache。

@@ -22,7 +22,8 @@ import streamlit.components.v1 as components
 from data_layer import DATA_DIR, Graph
 from reasoning import Finding  # 导入即给 Graph 挂上 review()
 
-import answer as qa
+from qa_service import QAService
+
 import llm_client
 
 try:  # 拓扑图可选依赖
@@ -683,13 +684,13 @@ def _qa_banner(ai_on: bool) -> str:
         return (
             '<div class="qa-banner on"><div class="qa-ico">✦</div><div>'
             "<b>AI 已启用 · GraphRAG 回答</b>"
-            "<span>先路由意图，再检索图谱与原文；回答附 [E*]/[P*] 引用，可回查页码。</span>"
+            "<span>问答与 41 题评测共用 qa_service 入口；回答后标注实际检索后端，附引用可回查页码。</span>"
             "</div></div>"
         )
     return (
         '<div class="qa-banner off"><div class="qa-ico">◇</div><div>'
         "<b>AI 未启用 · 当前展示图谱检索结果</b>"
-        "<span>这不是模型生成。在项目根目录的 .env 填入 LLM_API_KEY 后即可启用生成。</span>"
+        "<span>这不是模型生成。在 .env 填入 LLM_API_KEY 后启用；问答与评测仍共用同一入口。</span>"
         "</div></div>"
     )
 
@@ -1209,6 +1210,12 @@ def get_graph() -> Graph:
     return Graph()
 
 
+@st.cache_resource
+def get_qa_service() -> QAService:
+    """页面与 run_eval.py 使用同一个 QAService 入口。"""
+    return QAService("graphrag", fallback=True)
+
+
 def _ss_get(key: str, default: Any = None) -> Any:
     return st.session_state[key] if key in st.session_state else default
 
@@ -1273,9 +1280,10 @@ def _render_qa(g: Graph, patient: dict[str, Any]) -> None:
 
     与左侧勾选式审查的区别：
       勾选式走 reasoning.review()，穷举已知边，结果可复现；
-      问答走 answer.ask()，先判断「该查什么」，再由模型组织语言。
+      问答走 QAService，与 run_eval.py 的 41 题评测共用同一入口。
     """
     ai_on = llm_client.enabled()
+    service = get_qa_service()
     st.markdown(_qa_banner(ai_on), unsafe_allow_html=True)
 
     def _fill(text: str) -> None:
@@ -1325,7 +1333,11 @@ def _render_qa(g: Graph, patient: dict[str, Any]) -> None:
             st.info("请先输入问题。")
         else:
             with st.spinner("检索图谱并生成回答…"):
-                st.session_state["qa_result"] = qa.ask(g, question, patient)
+                try:
+                    st.session_state["qa_result"] = service.ask(question, patient)
+                except Exception as exc:  # noqa: BLE001
+                    st.session_state.pop("qa_result", None)
+                    st.error(f"问答失败：{exc}")
 
     result = st.session_state.get("qa_result")
     if not result:
@@ -1334,7 +1346,12 @@ def _render_qa(g: Graph, patient: dict[str, Any]) -> None:
         )
         return
 
-    tags = [f'<span class="tag">路由 {html.escape(str(result["route"]))}</span>']
+    backend = str(result.get("backend") or "graphrag")
+    backend_class = " warn" if backend == "legacy_fallback" else ""
+    tags = [
+        f'<span class="tag{backend_class}">后端 {html.escape(QAService.label_for(backend))}</span>',
+        f'<span class="tag">路由 {html.escape(str(result["route"]))}</span>',
+    ]
     if result.get("degraded"):
         tags.append('<span class="tag warn">规则降级</span>')
     if result.get("refused"):
@@ -1345,6 +1362,9 @@ def _render_qa(g: Graph, patient: dict[str, Any]) -> None:
             f'<span class="tag ok">引用 {result["refs"]} 处 · 有效 {precision:.0f}%</span>'
         )
     st.markdown(f'<div class="answer-meta">{"".join(tags)}</div>', unsafe_allow_html=True)
+
+    if backend == "legacy_fallback":
+        st.caption("Neo4j 当前不可用：页面与评测均已回退到 CSV 路径。")
 
     with st.container(border=True):
         st.markdown(result["text"])
@@ -1609,7 +1629,7 @@ def main() -> None:
             _view_head(
                 "GraphRAG Assistant",
                 "智能问答",
-                "自然语言提问 → 意图路由 → 图谱与原文检索 → 生成与引用校验",
+                "与 41 题评测共用入口 · 提问 → 路由 → 检索 → 生成 → 引用校验",
             ),
             unsafe_allow_html=True,
         )
