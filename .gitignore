@@ -12,4 +12,7 @@ env/
 Thumbs.db
 *.log
 chunks.npz
+models/
 04_eval/cache/
+04_eval/feedback.jsonl
+04_eval/feedback_review.jsonl

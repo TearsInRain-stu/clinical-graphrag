@@ -52,8 +52,10 @@
 | `run_eval.py` | 41 题跑批 / 裁判 / 报告（P7.4） | **是** |
 | `answer.py` | 生成 + 引用校验 + 拒答门 | **是** |
 | `llm_client.py` | OpenAI 兼容客户端（仅标准库） | **是** |
+| `feedback.py` | 问答反馈落盘、筛选、导出审查队列 | 否 |
 | `app.py` | 侧栏 + 主区工作台（拓扑 / 报告 / 问答） | 间接 |
 | `verify.py` | 36 项验收断言 | 否 |
+| `Dockerfile` / `docker-compose.yml` | Neo4j + 应用一键启动 | 否 |
 
 设计上刻意让**只有两个文件**碰网络。这样「有没有接 AI」是一个可以 grep 出来的事实，
 而不是一句声明。
@@ -163,7 +165,7 @@ python 05_qa/validate.py     # 再跑一次，确认生成的题没写坏
 #   1) P5.1 数据层     → data_layer.py
 #   2) P5.2 推理层     → reasoning.py（规则引擎）
 #   3) P6   检索生成   → llm_client / retriever / answer（GraphRAG 内核）
-#   4) P5.3 呈现层     → 三栏 app.py（含 AI 问答页）
+#   4) P5.3 呈现层     → 侧栏 + 主区 app.py（含 AI 问答页）
 #   5) P5.4 验收       → verify.py
 
 # 第 6 步：启用 AI
@@ -340,6 +342,84 @@ run_eval.py ────┘
 ```bash
 python run_eval.py --system graphrag --no-fallback
 ```
+
+---
+
+## 一键启动（Docker Compose）
+
+前置：Docker Desktop / Docker Engine + Compose v2。
+
+```bash
+cp .env.example .env
+# 至少填写 NEO4J_PASSWORD；需要 AI 再填 LLM_API_KEY
+docker compose up --build
+```
+
+启动后：
+
+- 应用：http://localhost:8501
+- Neo4j Browser：http://localhost:7474
+
+启动脚本会自动完成：
+
+```text
+等待 Neo4j 健康
+→ 导入 schema.cypher / seed.cypher
+→ 构建 130 个文本块与向量索引
+→ 启动 Streamlit
+```
+
+相关文件：
+
+- `neo4j_data` volume：保存图数据库
+- `./models`：HuggingFace 缓存或本地 bge 模型
+- `./04_eval`：`feedback.jsonl`、评测结果持久化到宿主机
+
+嵌入模型有两种用法：
+
+1. 联网下载：默认使用 `BAAI/bge-small-zh-v1.5`；
+   国内网络可设置 `HF_ENDPOINT=https://hf-mirror.com`。
+2. 本地模型：把模型放到 `models/bge-small-zh-v1.5/`，
+   启动脚本会自动把它设为 `EMBED_MODEL_PATH`；
+   也可在 `.env` 设置 `DOCKER_EMBED_MODEL_PATH=/models/bge-small-zh-v1.5`。
+
+注意事项：
+
+- `.env` 里的 `NEO4J_PASSWORD` 必须非空，否则 Compose 会拒绝启动。
+- 如果本机已有 Neo4j 占用 7687，请先停掉，或改 `NEO4J_BOLT_PORT`。
+- 首次启动要下载依赖/模型并建向量，可能几分钟。
+- 只重置图数据：`docker compose down -v`（会删除 Neo4j volume）。
+- 跳过向量重建：`SKIP_EMBED_BUILD=1 docker compose up`。
+
+---
+
+## 反馈闭环
+
+智能问答的回答下方有「👍 有用 / 👎 有问题」，点击后写入：
+
+```text
+04_eval/feedback.jsonl
+```
+
+该文件与 `feedback_review.jsonl` 已被 `.gitignore` 排除，不会把用户反馈提交到仓库。
+
+定期筛选：
+
+```bash
+python feedback.py --stats          # 看 up/down 数量
+python feedback.py --list-down      # 看待审查问题
+python feedback.py --export-review  # 导出 04_eval/feedback_review.jsonl
+```
+
+`feedback_review.jsonl` 只是**待审查队列**，不会自动伪造标准答案。人工补上
+`gold_answer`、`key_points`、`trap` 后，再加入 `04_eval/eval_set.jsonl`，
+最后跑一次回归：
+
+```bash
+python run_eval.py --system graphrag --no-cache
+```
+
+这样反馈才会真正进入评测集，而不是只停留在点赞记录。
 
 ---
 

@@ -22,6 +22,7 @@ import streamlit.components.v1 as components
 from data_layer import DATA_DIR, Graph
 from reasoning import Finding  # 导入即给 Graph 挂上 review()
 
+from feedback import record_feedback
 from qa_service import QAService
 
 import llm_client
@@ -519,6 +520,9 @@ h1, h2, h3, h4 { color: var(--ink); letter-spacing: -.02em; }
 }
 .tag.ok { background: #ECFDF5; border-color: #BBF7D0; color: #047857; }
 .tag.warn { background: #FFF7ED; border-color: #FED7AA; color: #B45309; }
+.feedback-hint {
+  margin: .8rem 0 .2rem; font-size: .68rem; color: #7B8A9E;
+}
 .app-foot {
   display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
   margin-top: 2rem; padding-top: .8rem;
@@ -1334,7 +1338,15 @@ def _render_qa(g: Graph, patient: dict[str, Any]) -> None:
         else:
             with st.spinner("检索图谱并生成回答…"):
                 try:
-                    st.session_state["qa_result"] = service.ask(question, patient)
+                    answer = service.ask(question, patient)
+                    st.session_state["qa_result"] = answer
+                    st.session_state["qa_question"] = question
+                    st.session_state["qa_context"] = {
+                        "case_id": st.session_state.get("case_id", ""),
+                        "patient": dict(patient),
+                    }
+                    st.session_state.pop("qa_feedback", None)
+                    st.session_state.pop("qa_feedback_error", None)
                 except Exception as exc:  # noqa: BLE001
                     st.session_state.pop("qa_result", None)
                     st.error(f"问答失败：{exc}")
@@ -1368,6 +1380,53 @@ def _render_qa(g: Graph, patient: dict[str, Any]) -> None:
 
     with st.container(border=True):
         st.markdown(result["text"])
+
+    def _save_feedback(rating: str) -> None:
+        context = st.session_state.get("qa_context") or {}
+        current = st.session_state.get("qa_result")
+        if not current:
+            return
+        try:
+            record_feedback(
+                question=st.session_state.get("qa_question", ""),
+                result=current,
+                patient=context.get("patient"),
+                rating=rating,
+                case_id=context.get("case_id", ""),
+            )
+            st.session_state["qa_feedback"] = rating
+        except Exception as exc:  # noqa: BLE001
+            st.session_state["qa_feedback_error"] = str(exc)
+
+    st.markdown(
+        '<div class="feedback-hint">这条回答对你有帮助吗？</div>',
+        unsafe_allow_html=True,
+    )
+    current_feedback = st.session_state.get("qa_feedback")
+    fb_up, fb_down, _ = st.columns([1.1, 1.25, 4])
+    with fb_up:
+        st.button(
+            "👍 有用",
+            key="qa_feedback_up",
+            use_container_width=True,
+            disabled=bool(current_feedback),
+            on_click=_save_feedback,
+            args=("up",),
+        )
+    with fb_down:
+        st.button(
+            "👎 有问题",
+            key="qa_feedback_down",
+            use_container_width=True,
+            disabled=bool(current_feedback),
+            on_click=_save_feedback,
+            args=("down",),
+        )
+    if current_feedback:
+        label = "有用" if current_feedback == "up" else "有问题"
+        st.caption(f"已记录：{label}。反馈写入 04_eval/feedback.jsonl，定期筛选进评测集。")
+    if st.session_state.get("qa_feedback_error"):
+        st.error(f"反馈写入失败：{st.session_state['qa_feedback_error']}")
 
 
 def main() -> None:
